@@ -21,6 +21,16 @@ type Recorder interface {
 	IncRiskDecision(code, result string)
 }
 
+// ExchangeRecorder is an optional extension for venue-level metrics. The core
+// Recorder interface stays stable so existing implementations do not break;
+// callers hold a Recorder and type-assert to this when they want these.
+type ExchangeRecorder interface {
+	// ObserveExchangeLatency records one REST call to a venue.
+	ObserveExchangeLatency(venue, op string, d time.Duration)
+	// IncExchangeError records one failed or rejected REST call.
+	IncExchangeError(venue, op string)
+}
+
 type noopRecorder struct{}
 
 func (noopRecorder) IncOrderArrival(string)                    {}

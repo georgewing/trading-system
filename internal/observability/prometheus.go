@@ -51,6 +51,9 @@ type PrometheusMetrics struct {
 	feedReconnects *prometheus.CounterVec
 	feedLag        *prometheus.GaugeVec
 	feedDropped    *prometheus.CounterVec
+
+	exchangeLatency *prometheus.HistogramVec
+	exchangeErrors  *prometheus.CounterVec
 }
 
 func NewPrometheusMetrics(cfg PrometheusConfig) (*PrometheusMetrics, error) {
@@ -261,6 +264,34 @@ func NewPrometheusMetrics(cfg PrometheusConfig) (*PrometheusMetrics, error) {
 	if err := registry.Register(m.feedDropped); err != nil {
 		return nil, err
 	}
+
+	m.exchangeLatency = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Namespace: cfg.Namespace,
+			Subsystem: "exchange",
+			Name:      "request_seconds",
+			Help:      "REST latency to a trading venue by operation.",
+			Buckets:   []float64{0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5},
+		},
+		[]string{"venue", "op"},
+	)
+	if err := registry.Register(m.exchangeLatency); err != nil {
+		return nil, err
+	}
+
+	m.exchangeErrors = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: cfg.Namespace,
+			Subsystem: "exchange",
+			Name:      "request_errors_total",
+			Help:      "Failed or rejected REST calls to a trading venue.",
+		},
+		[]string{"venue", "op"},
+	)
+	if err := registry.Register(m.exchangeErrors); err != nil {
+		return nil, err
+	}
+
 	return m, nil
 }
 
@@ -319,6 +350,34 @@ func (m *PrometheusMetrics) IncWSDrop() {
 		return
 	}
 	m.wsDropped.Inc()
+}
+
+// ObserveExchangeLatency records one REST call to a venue.
+func (m *PrometheusMetrics) ObserveExchangeLatency(venue, op string, d time.Duration) {
+	if m == nil || m.exchangeLatency == nil {
+		return
+	}
+	if venue == "" {
+		venue = "unknown"
+	}
+	if op == "" {
+		op = "unknown"
+	}
+	m.exchangeLatency.WithLabelValues(venue, op).Observe(d.Seconds())
+}
+
+// IncExchangeError records one failed or rejected REST call to a venue.
+func (m *PrometheusMetrics) IncExchangeError(venue, op string) {
+	if m == nil || m.exchangeErrors == nil {
+		return
+	}
+	if venue == "" {
+		venue = "unknown"
+	}
+	if op == "" {
+		op = "unknown"
+	}
+	m.exchangeErrors.WithLabelValues(venue, op).Inc()
 }
 
 func (m *PrometheusMetrics) IncRiskDecision(code, result string) {

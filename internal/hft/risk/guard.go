@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"math/bits"
+	"strconv"
 	"sync"
 	"time"
 
@@ -14,17 +15,18 @@ import (
 
 // Decision codes returned by Guard.Check.
 const (
-	CodeOK               = "OK"
-	CodeCanceled         = "CANCELED"
-	CodeInvalidRequest   = "INVALID_REQUEST"
-	CodeSymbolNotAllowed = "SYMBOL_NOT_ALLOWED"
-	CodeMaxQty           = "MAX_QTY"
-	CodeMaxNotional      = "MAX_NOTIONAL"
-	CodePriceBand        = "PRICE_BAND"
-	CodeMaxPosition      = "MAX_POSITION"
-	CodeRateLimit        = "RATE_LIMIT"
-	CodeMaxLeverage      = "MAX_LEVERAGE"
-	CodeMarketImpact     = "MARKET_IMPACT"
+	CodeOK                = "OK"
+	CodeCanceled          = "CANCELED"
+	CodeInvalidRequest    = "INVALID_REQUEST"
+	CodeSymbolNotAllowed  = "SYMBOL_NOT_ALLOWED"
+	CodeMaxQty            = "MAX_QTY"
+	CodeMaxNotional       = "MAX_NOTIONAL"
+	CodePriceBand         = "PRICE_BAND"
+	CodeMaxPosition       = "MAX_POSITION"
+	CodeRateLimit         = "RATE_LIMIT"
+	CodeMaxLeverage       = "MAX_LEVERAGE"
+	CodeMarketImpact      = "MARKET_IMPACT"
+	CodeAccountNotAllowed = "ACCOUNT_NOT_ALLOWED"
 )
 
 // Request describes a single order for risk evaluation. Price and Qty use the
@@ -72,6 +74,10 @@ type Config struct {
 	Window             time.Duration
 	MaxPosition        int64
 
+	// AllowedAccounts, when non-empty, restricts trading to these account ids.
+	// It is the pre-trade 账户权限 check.
+	AllowedAccounts []uint64
+
 	// MaxLeverageBps caps exposure/equity in basis points (10000 = 1x,
 	// 20000 = 2x). Requires a positive Equity on the request; 0 disables it.
 	MaxLeverageBps int64
@@ -85,6 +91,7 @@ type Config struct {
 type Guard struct {
 	cfg       Config
 	whitelist map[string]struct{}
+	accounts  map[uint64]struct{}
 
 	mu        sync.Mutex
 	orders    map[rateKey][]time.Time
@@ -109,6 +116,12 @@ func NewGuard(cfg Config) *Guard {
 			g.whitelist[symbol] = struct{}{}
 		}
 	}
+	if len(cfg.AllowedAccounts) > 0 {
+		g.accounts = make(map[uint64]struct{}, len(cfg.AllowedAccounts))
+		for _, id := range cfg.AllowedAccounts {
+			g.accounts[id] = struct{}{}
+		}
+	}
 	return g
 }
 
@@ -124,6 +137,12 @@ func (g *Guard) Check(ctx context.Context, req Request) Decision {
 
 	if msg, ok := validate(req); !ok {
 		return reject(CodeInvalidRequest, "invalid request: "+msg)
+	}
+
+	if len(g.accounts) > 0 {
+		if _, ok := g.accounts[req.AccountID]; !ok {
+			return reject(CodeAccountNotAllowed, "account not allowed: "+strconv.FormatUint(req.AccountID, 10))
+		}
 	}
 
 	if len(g.whitelist) > 0 {

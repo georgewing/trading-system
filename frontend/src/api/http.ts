@@ -100,6 +100,26 @@ export async function fetchStrategyMetrics(): Promise<StrategyMetric[]> {
   return body.strategies ?? []
 }
 
+/** Operator override: clear a pause/halt or set cancel-only (人工确认 / 只撤不下). */
+export async function controlStrategy(input: {
+  accountId: number
+  strategy: string
+  action: 'reset' | 'cancel_only'
+  message?: string
+}): Promise<void> {
+  const res = await fetch('/api/v1/risk/strategy', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      account_id: input.accountId,
+      strategy: input.strategy,
+      action: input.action,
+      message: input.message ?? '',
+    }),
+  })
+  if (!res.ok) throw new Error(await readError(res))
+}
+
 /** Result of one order inside a batch cancel. */
 export interface BatchCanceledOrder {
   order_id: string

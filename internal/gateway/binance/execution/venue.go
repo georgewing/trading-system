@@ -441,7 +441,10 @@ func (v *Venue) doSigned(ctx context.Context, method, path string, params url.Va
 
 // do executes one REST call. Errors never carry the query string, so the API
 // key (header) and the signature (query) cannot leak into logs.
-func (v *Venue) do(ctx context.Context, method, path string, params url.Values, withAPIKey bool, out any) error {
+func (v *Venue) do(ctx context.Context, method, path string, params url.Values, withAPIKey bool, out any) (err error) {
+	start := time.Now()
+	defer func() { v.observe(method, path, start, err) }()
+
 	endpoint := v.cfg.BaseURL + path
 	if len(params) > 0 {
 		endpoint += "?" + params.Encode()
@@ -477,6 +480,19 @@ func (v *Venue) do(ctx context.Context, method, path string, params url.Values, 
 		return fmt.Errorf("binance: decode %s %s response: %w", method, path, err)
 	}
 	return nil
+}
+
+// observe records one REST call. It is a no-op when no metrics sink is set.
+func (v *Venue) observe(method, path string, start time.Time, err error) {
+	m := v.cfg.Metrics
+	if m == nil {
+		return
+	}
+	op := method + " " + path
+	m.ObserveExchangeLatency(VenueName, op, time.Since(start))
+	if err != nil {
+		m.IncExchangeError(VenueName, op)
+	}
 }
 
 func parseAPIError(status int, body []byte) error {

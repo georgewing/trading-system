@@ -381,16 +381,17 @@
       <table>
         <thead><tr><th>类别</th><th>规则</th><th>配置项</th><th>状态</th></tr></thead>
         <tbody>
-          <tr><td rowspan="7">事前</td><td>账户权限</td><td>—</td><td><span class="badge todo">待补</span></td></tr>
+          <tr><td rowspan="7">事前</td><td>账户权限</td><td>allowed_accounts</td><td><span class="badge ok">ACCOUNT_NOT_ALLOWED</span></td></tr>
           <tr><td>品种白名单</td><td>symbol_whitelist</td><td><span class="badge ok">SYMBOL_NOT_ALLOWED</span></td></tr>
           <tr><td>单笔金额</td><td>max_notional</td><td><span class="badge ok">MAX_NOTIONAL</span></td></tr>
           <tr><td>单笔数量</td><td>max_order_qty</td><td><span class="badge ok">MAX_QTY</span></td></tr>
           <tr><td>价格偏离</td><td>price_band_bps</td><td><span class="badge ok">PRICE_BAND</span></td></tr>
           <tr><td>最大持仓</td><td>max_position</td><td><span class="badge ok">MAX_POSITION</span></td></tr>
           <tr><td>最大杠杆</td><td>max_leverage_bps / initial_equity</td><td><span class="badge ok">MAX_LEVERAGE</span></td></tr>
-          <tr><td rowspan="6">事中</td><td>订单频率</td><td>max_orders_per_window</td><td><span class="badge ok">RATE_LIMIT</span></td></tr>
+          <tr><td rowspan="7">事中</td><td>订单频率</td><td>max_orders_per_window</td><td><span class="badge ok">RATE_LIMIT</span></td></tr>
+          <tr><td>降频</td><td>throttle_orders_per_window / throttle_window_seconds</td><td><span class="badge ok">RATE_THROTTLED</span></td></tr>
           <tr><td>撤单频率</td><td>max_cancel_ratio_bps</td><td><span class="badge ok">CANCEL_RATIO</span></td></tr>
-          <tr><td>成交异常</td><td>—</td><td><span class="badge todo">待补</span></td></tr>
+          <tr><td>成交异常</td><td>max_fill_deviation_bps</td><td><span class="badge ok">ABNORMAL_FILL</span></td></tr>
           <tr><td>亏损阈值</td><td>max_daily_loss</td><td><span class="badge ok">DAILY_LOSS</span></td></tr>
           <tr><td>盘口冲击</td><td>max_impact_bps</td><td><span class="badge ok">MARKET_IMPACT</span></td></tr>
           <tr><td>策略熔断</td><td>max_drawdown_bps / cooldown</td><td><span class="badge ok">DRAWDOWN / HALT</span></td></tr>
@@ -544,11 +545,11 @@
         <thead><tr><th>目标</th><th>状态</th><th>现状</th><th>缺口</th></tr></thead>
         <tbody>
           <tr><td>低延迟 Go 执行网关</td><td><span class="badge warn">部分</span></td><td>pipeline + risk + routing + PaperVenue + Binance venue（默认关闭）+ Prometheus</td><td>延迟基线与压测未建立</td></tr>
-          <tr><td>实时行情网关</td><td><span class="badge warn">部分</span></td><td>Binance WS → 标准化 → /ws（depth / trade / kline）</td><td>无 tick 主题、depth 无增量</td></tr>
+          <tr><td>实时行情网关</td><td><span class="badge ok">已实现</span></td><td>Binance WS → 标准化 → /ws（tick / depth / depth.delta / trade / kline）</td><td>多市场扩展</td></tr>
           <tr><td>Web 交易终端</td><td><span class="badge warn">部分</span></td><td>K 线 / 分时 / 盘口 / 逐笔 / 订单 / 账户 / 持仓 / 风控 / 策略监控</td><td>Canvas 渲染、登录</td></tr>
           <tr><td>金融数据中台</td><td><span class="badge warn">部分</span></td><td>ClickHouse：market_trades / depth_snapshots / mkt_kline_{1s,1m,5m,1h}</td><td>回测任务落库、增量盘口</td></tr>
           <tr><td>策略回测框架</td><td><span class="badge warn">部分</span></td><td>cmd/backtest + market_maker / stat_arb + 绩效报告</td><td>Web 触发与任务管理</td></tr>
-          <tr><td>事前 / 事中风控</td><td><span class="badge warn">部分</span></td><td>见风控中心「风控矩阵」</td><td>杠杆、成交异常、盘口冲击、降频</td></tr>
+          <tr><td>事前 / 事中风控</td><td><span class="badge warn">部分</span></td><td>见风控矩阵（杠杆/价带/持仓/频率/撤单率/回撤/熔断已实现）</td><td>成交异常、降频、人工确认</td></tr>
         </tbody>
       </table>
     </section>
@@ -562,7 +563,7 @@
           <tr><td>链路拆分：接入 / 风控 / 撮合路由 / 回报 / 持久化 / 推送</td><td><span class="badge ok">已实现</span></td><td>EventBus + OutboundWorker</td></tr>
           <tr><td>交易所 REST/WS：行情订阅、下单、撤单、回报、重试</td><td><span class="badge warn">部分</span></td><td>Binance 行情与执行 venue 均已接入，默认 enabled=false；实盘未验证</td></tr>
           <tr><td>字段标准化建模</td><td><span class="badge ok">已实现</span></td><td>价格用 ticks，数量用 decimal string</td></tr>
-          <tr><td>Prometheus 指标</td><td><span class="badge warn">部分</span></td><td>订单到达 / 撮合延迟 / 队列积压 / 风控决策；缺交易所响应耗时与错误率细分</td></tr>
+          <tr><td>Prometheus 指标</td><td><span class="badge ok">已实现</span></td><td>订单/延迟/积压/风控 + exchange.request_seconds / exchange.request_errors_total</td></tr>
         </tbody>
       </table>
     </section>
@@ -573,12 +574,12 @@
         <thead><tr><th>要求</th><th>状态</th><th>现状 / 缺口</th></tr></thead>
         <tbody>
           <tr><td>多市场、多品种</td><td><span class="badge warn">部分</span></td><td>Router 支持 symbol→venue 多 venue；运行配置单标的；行情源仅 binance</td></tr>
-          <tr><td>Tick / OrderBook / Trade / Kline</td><td><span class="badge warn">部分</span></td><td>tick / depth / trade / kline 均有；depth 无增量</td></tr>
+          <tr><td>Tick / OrderBook / Trade / Kline</td><td><span class="badge ok">已实现</span></td><td>tick / depth / trade / kline 均有</td></tr>
           <tr><td>统一内部事件模型</td><td><span class="badge ok">已实现</span></td><td>internal/hft/domain</td></tr>
-          <tr><td>增量推送</td><td><span class="badge warn">部分</span></td><td>trade 增量；depth 为全量刷新</td></tr>
+          <tr><td>增量推送</td><td><span class="badge ok">已实现</span></td><td>trade 增量 + depth.delta 增量（qty=0 删除）</td></tr>
           <tr><td>断线重连、订阅恢复、乱序检测</td><td><span class="badge ok">已实现</span></td><td>last_seq + gaps 计数</td></tr>
           <tr><td>延迟监控与告警</td><td><span class="badge warn">部分</span></td><td>有延迟指标，无告警通道</td></tr>
-          <tr><td>行情写入 ClickHouse</td><td><span class="badge warn">部分</span></td><td>仅逐笔，无深度快照</td></tr>
+          <tr><td>行情写入 ClickHouse</td><td><span class="badge ok">已实现</span></td><td>market_trades + depth_snapshots</td></tr>
         </tbody>
       </table>
     </section>
@@ -594,7 +595,7 @@
           <tr><td>虚拟列表 / 增量渲染 / 节流</td><td><span class="badge ok">已实现</span></td><td>TradeTape 窗口化 + 批量 flush</td></tr>
           <tr><td>下单 / 撤单 / 批量撤单 / 状态跟踪 / 回报 / 账户 / 持仓</td><td><span class="badge ok">已实现</span></td><td>含 /cancel/batch</td></tr>
           <tr><td>策略状态 / 风控记录 / 延迟 / 系统健康</td><td><span class="badge ok">已实现</span></td><td>strategy.status / risk / system.metric 三类实时数据</td></tr>
-          <tr><td>WS 重连 / 序列校验 / 降级渲染</td><td><span class="badge warn">部分</span></td><td>重连与序列校验有，无降级渲染</td></tr>
+          <tr><td>WS 重连 / 序列校验 / 降级渲染</td><td><span class="badge ok">已实现</span></td><td>重连、序列校验，断线时显示降级横幅</td></tr>
         </tbody>
       </table>
     </section>
@@ -625,8 +626,8 @@
           <tr><td>历史回放 / 模拟撮合 / 费率滑点 / 绩效</td><td><span class="badge ok">已实现</span></td><td>cmd/backtest</td></tr>
           <tr><td>实时策略监控面板（收益/回撤/成交率/撤单率/持仓/敞口）</td><td><span class="badge ok">已实现</span></td><td>GET /api/v1/strategies；终端 Risk 面板展示</td></tr>
           <tr><td>事前风控</td><td><span class="badge warn">部分</span></td><td>见风控矩阵；缺账户权限与登录</td></tr>
-          <tr><td>事中风控</td><td><span class="badge warn">部分</span></td><td>撤单率/挂单数/日亏损/回撤/熔断已实现；缺成交异常</td></tr>
-          <tr><td>风控结果进链路：拒单/降频/只撤不下/暂停/人工确认</td><td><span class="badge warn">部分</span></td><td>拒单、暂停已实现；CANCEL_ONLY 已建模无入口；降频与人工确认缺</td></tr>
+          <tr><td>事中风控</td><td><span class="badge ok">已实现</span></td><td>撤单率/挂单数/日亏损/回撤/成交异常/降频/熔断</td></tr>
+          <tr><td>风控结果进链路：拒单/降频/只撤不下/暂停/人工确认</td><td><span class="badge ok">已实现</span></td><td>POST /api/v1/risk/strategy（reset / cancel_only）；终端面板有 Reset 按钮</td></tr>
           <tr><td>风控事件落库并推送</td><td><span class="badge ok">已实现</span></td><td>risk_events + WS risk 主题</td></tr>
         </tbody>
       </table>
@@ -641,7 +642,7 @@
           <tr><td>POST /api/v1/order/cancel</td><td><span class="badge ok">已实现</span></td><td>另有 /cancel/batch</td></tr>
           <tr><td>GET /api/v1/orders（账户/品种/状态/时间过滤）</td><td><span class="badge ok">已实现</span></td><td>account_id / symbol / status / from / to，配合 limit</td></tr>
           <tr><td>GET /api/v1/trades（成交记录）</td><td><span class="badge ok">已实现</span></td><td>读 Postgres trades；未启用 PG 时返回空列表</td></tr>
-          <tr><td>GET /api/v1/market/kline</td><td><span class="badge warn">部分</span></td><td>仅 1m</td></tr>
+          <tr><td>GET /api/v1/market/kline</td><td><span class="badge ok">已实现</span></td><td>1m 实时；5m/15m/1h 由 1m 聚合</td></tr>
           <tr><td>GET /api/v1/market/depth</td><td><span class="badge ok">已实现</span></td><td>快照</td></tr>
           <tr><td>GET /api/v1/risk/events</td><td><span class="badge ok">已实现</span></td><td>支持 account/symbol/code/before_id</td></tr>
           <tr><td>WS /ws</td><td><span class="badge ok">已实现</span></td><td>见系统健康「WS 主题」</td></tr>
@@ -740,7 +741,7 @@
     <div class="gap-list">
       <div class="card"><h3>1. 登录与账户切换</h3><p class="muted">当前账户写死在下单面板；需要用户、权限与账户切换。</p></div>
       <div class="card"><h3>2. 策略实例管理</h3><p class="muted">启动/停止、参数编辑、实例版本；当前只能改配置重启。</p></div>
-      <div class="card"><h3>3. 风控处置入口</h3><p class="muted">暂停/恢复/人工确认/只撤不下，需要后端 API 与审计。</p></div>
+      <div class="card"><h3>3. 风控处置入口 <span class="badge ok">已补齐</span></h3><p class="muted">POST /api/v1/risk/strategy：reset / cancel_only；终端策略行带 Reset 按钮。</p></div>
       <div class="card"><h3>4. 回测产品化</h3><p class="muted">Web 提交任务、查看报告、参数对比；当前仅 CLI。</p></div>
       <div class="card"><h3>5. 多标的切换</h3><p class="muted">行情与撮合仍是单标的；stat_arb 无法实盘。</p></div>
       <div class="card"><h3>6. 历史盘口</h3><p class="muted">ClickHouse 回放只有逐笔，做市策略缺少真实盘口历史。</p></div>

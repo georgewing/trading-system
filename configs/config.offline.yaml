@@ -54,6 +54,8 @@ routing:
 risk:
   enabled: true
   symbol_whitelist: ["BTCUSDT"]
+  # 账户权限: only these accounts may trade.
+  allowed_accounts: [1, 9]
   max_order_qty: 0
   max_notional: 0
   price_band_bps: 500
@@ -74,11 +76,17 @@ risk:
     max_cancel_ratio_bps: 0
     cancel_window_seconds: 0
     min_cancel_samples: 5
+    # 8 covers the strategy's two quotes plus manual orders.
     max_open_orders: 8
     max_daily_loss: 0
     max_drawdown_bps: 0
     cooldown_seconds: 0
     resume_auto: false
+    # 成交异常: a fill more than 2% away from the mid trips the breaker.
+    max_fill_deviation_bps: 200
+    # 徐频: more than 5 orders in 5s rejects further orders for 5s.
+    throttle_orders_per_window: 5
+    throttle_window_seconds: 5
 
 strategy:
   enabled: true

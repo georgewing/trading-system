@@ -120,6 +120,10 @@ type RiskConfig struct {
 	WindowSeconds      int      `yaml:"window_seconds"`
 	MaxPosition        int64    `yaml:"max_position"`
 
+	// AllowedAccounts, when non-empty, restricts trading to these accounts
+	// (账户权限). Empty allows every account.
+	AllowedAccounts []uint64 `yaml:"allowed_accounts"`
+
 	// MaxLeverageBps caps exposure/equity (10000 = 1x). Requires InitialEquity.
 	MaxLeverageBps int64 `yaml:"max_leverage_bps"`
 	// MaxImpactBps caps order qty as a share of opposing top-N depth.
@@ -142,6 +146,15 @@ type IntradayRiskConfig struct {
 	MaxDrawdownBps      int64 `yaml:"max_drawdown_bps"`
 	CooldownSeconds     int   `yaml:"cooldown_seconds"`
 	ResumeAuto          bool  `yaml:"resume_auto"`
+
+	// MaxFillDeviationBps trips a breaker when a fill lands this far from the
+	// reference mid (成交异常). Zero disables it.
+	MaxFillDeviationBps int64 `yaml:"max_fill_deviation_bps"`
+	// ThrottleOrdersPerWindow + ThrottleWindowSeconds implement 徐频: once the
+	// window holds more orders, new ones are rejected for the window instead of
+	// pausing the strategy.
+	ThrottleOrdersPerWindow int `yaml:"throttle_orders_per_window"`
+	ThrottleWindowSeconds   int `yaml:"throttle_window_seconds"`
 }
 
 // StrategyConfig configures the optional live strategy runtime. Only

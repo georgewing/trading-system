@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"trading-system/internal/observability"
 )
 
 const (
@@ -88,6 +90,8 @@ type Config struct {
 	// Zero values fall back to DefaultReconnectMin/DefaultReconnectMax.
 	ReconnectMin time.Duration
 	ReconnectMax time.Duration
+	// Metrics is an optional venue-level metrics sink; nil disables it.
+	Metrics observability.ExchangeRecorder
 }
 
 // normalizeConfig applies defaults and validates every field that later code

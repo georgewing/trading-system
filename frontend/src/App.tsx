@@ -10,7 +10,8 @@ import { PositionsPanel } from './components/PositionsPanel'
 import { PriceChart } from './components/PriceChart'
 import { RiskPanel } from './components/RiskPanel'
 import { TradeTape } from './components/TradeTape'
-import { metaStore } from './store/terminal'
+import { useStore } from './store/createStore'
+import { connectionStore, metaStore } from './store/terminal'
 
 function topicsFor(symbol: string): string[] {
   return [
@@ -26,6 +27,7 @@ function topicsFor(symbol: string): string[] {
 }
 
 export default function App() {
+  const conn = useStore(connectionStore)
   useEffect(() => {
     let socket: TradingSocket | null = null
     let cancelled = false
@@ -63,6 +65,13 @@ export default function App() {
   return (
     <div className="app">
       <Header />
+      {conn.status !== 'open' && conn.status !== 'idle' && (
+        <div className="degraded-banner" role="status">
+          {conn.status === 'closed'
+            ? 'Disconnected — showing last known data; reconnecting'
+            : 'Connecting to the market feed…'}
+        </div>
+      )}
       <main className="layout">
         <div className="col col-left">
           <OrderBook />

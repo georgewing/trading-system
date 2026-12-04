@@ -171,6 +171,7 @@ func (e *Engine) OnOrderAccepted(order engine.Order) {
 func (e *Engine) OnExecReport(order engine.Order, report engine.ExecReport) {
 	now := e.clock()
 	strategy := NormalizeStrategy(order.Strategy)
+	sub := subjectFor(order)
 
 	if trade := report.Trade; trade != nil && trade.Quantity > 0 {
 		e.positions.ApplyFillFor(order.AccountID, strategy, order.Symbol, order.Side,
@@ -186,9 +187,18 @@ func (e *Engine) OnExecReport(order engine.Order, report engine.ExecReport) {
 			e.positions.ApplyFillFor(trade.MakerAccountID, DefaultStrategy, order.Symbol, trade.MakerSide,
 				trade.Price, trade.Quantity)
 		}
+
+		// 成交异常: a fill far from the current mid usually means a bad price or
+		// a stale reference, so it is worth stopping the strategy.
+		if e.refPrice != nil {
+			if ref := e.refPrice(order.Symbol); ref > 0 {
+				for _, t := range e.monitor.OnFill(sub, trade.Price, ref, now) {
+					e.emitTrigger(order.AccountID, order.Symbol, strategy, t, now)
+				}
+			}
+		}
 	}
 
-	sub := subjectFor(order)
 	switch report.Status {
 	case engine.OrderStatusFilled:
 		e.monitor.OnOrderClosed(sub)
@@ -205,6 +215,32 @@ func (e *Engine) OnExecReport(order engine.Order, report engine.ExecReport) {
 // OnCancel records a cancellation so the cancel-ratio breaker sees it.
 func (e *Engine) OnCancel(order engine.Order) {
 	e.monitor.OnCancel(subjectFor(order), e.clock())
+}
+
+// ResetStrategy clears a pause or halt so the strategy can trade again. It is
+// the operator's 人工确认 entry point.
+func (e *Engine) ResetStrategy(accountID uint64, strategy string) {
+	strategy = NormalizeStrategy(strategy)
+	e.monitor.Reset(Subject{AccountID: accountID, Strategy: strategy})
+	e.emitTrigger(accountID, "", strategy, Trigger{
+		Code:    CodeResumed,
+		Action:  ActionAllow,
+		Message: "manual reset by operator",
+	}, e.clock())
+}
+
+// SetCancelOnly puts a strategy into 只撤不下 mode without halting it.
+func (e *Engine) SetCancelOnly(accountID uint64, strategy, message string) {
+	if message == "" {
+		message = "cancel-only mode set by operator"
+	}
+	strategy = NormalizeStrategy(strategy)
+	e.monitor.SetCancelOnly(Subject{AccountID: accountID, Strategy: strategy}, message)
+	e.emitTrigger(accountID, "", strategy, Trigger{
+		Code:    CodeCancelOnly,
+		Action:  ActionCancelOnly,
+		Message: message,
+	}, e.clock())
 }
 
 func subjectFor(order engine.Order) Subject {

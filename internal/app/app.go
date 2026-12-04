@@ -97,6 +97,7 @@ func Run(ctx context.Context, cfg *Config) error {
 			QuantityScale: quantityScale,
 			ReconnectMin:  time.Duration(cfg.Execution.Binance.ReconnectMinSeconds) * time.Second,
 			ReconnectMax:  time.Duration(cfg.Execution.Binance.ReconnectMaxSeconds) * time.Second,
+			Metrics:       metrics,
 		})
 		if err != nil {
 			_ = apiLn.Close()
@@ -235,16 +236,20 @@ func Run(ctx context.Context, cfg *Config) error {
 				MaxPosition:        maxPosition,
 				MaxLeverageBps:     cfg.Risk.MaxLeverageBps,
 				MaxImpactBps:       cfg.Risk.MaxImpactBps,
+				AllowedAccounts:    cfg.Risk.AllowedAccounts,
 			},
 			Intraday: risk.IntradayConfig{
-				MaxCancelRatioBps: intraday.MaxCancelRatioBps,
-				CancelWindow:      time.Duration(intraday.CancelWindowSeconds) * time.Second,
-				MinCancelSamples:  intraday.MinCancelSamples,
-				MaxOpenOrders:     intraday.MaxOpenOrders,
-				MaxDailyLoss:      maxDailyLoss,
-				MaxDrawdownBps:    intraday.MaxDrawdownBps,
-				Cooldown:          time.Duration(intraday.CooldownSeconds) * time.Second,
-				ResumeAuto:        intraday.ResumeAuto,
+				MaxCancelRatioBps:       intraday.MaxCancelRatioBps,
+				CancelWindow:            time.Duration(intraday.CancelWindowSeconds) * time.Second,
+				MinCancelSamples:        intraday.MinCancelSamples,
+				MaxOpenOrders:           intraday.MaxOpenOrders,
+				MaxDailyLoss:            maxDailyLoss,
+				MaxDrawdownBps:          intraday.MaxDrawdownBps,
+				Cooldown:                time.Duration(intraday.CooldownSeconds) * time.Second,
+				ResumeAuto:              intraday.ResumeAuto,
+				MaxFillDeviationBps:     intraday.MaxFillDeviationBps,
+				ThrottleOrdersPerWindow: intraday.ThrottleOrdersPerWindow,
+				ThrottleWindow:          time.Duration(intraday.ThrottleWindowSeconds) * time.Second,
 			},
 		}, positions,
 			risk.WithReferencePrice(referencePrice(plane.snapshotter())),
@@ -426,6 +431,11 @@ func Run(ctx context.Context, cfg *Config) error {
 	apiMux.Handle("/api/v1/strategies", tradinghttp.MakeStrategyMetricsEndpoint(
 		strategyMetricsReader(riskEngine, cfg.Matcher.PricePrecision, cfg.Matcher.QuantityPrecision),
 	))
+	var riskController tradinghttp.StrategyController
+	if riskEngine != nil {
+		riskController = riskEngine
+	}
+	apiMux.Handle("/api/v1/risk/strategy", tradinghttp.MakeRiskControlEndpoint(riskController))
 
 	snapshotter := plane.snapshotter()
 	apiMux.Handle("/api/v1/market/depth", tradinghttp.MakeDepthEndpoint(

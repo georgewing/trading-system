@@ -7,6 +7,7 @@ package memstore
 
 import (
 	"sync"
+	"time"
 
 	"trading-system/internal/hft/domain"
 )
@@ -128,16 +129,98 @@ func (m *Market) Trades(symbol string, limit int) []domain.Trade {
 	return out
 }
 
-// Klines returns up to limit most recent candles, oldest first.
+// Klines returns up to limit most recent candles, oldest first. Intervals
+// wider than 1m are aggregated from the stored 1m series, so a client can ask
+// for 5m/15m/1h even when the gateway only subscribes to 1m.
 func (m *Market) Klines(symbol, interval string, limit int) []domain.Kline {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 
-	buf := m.klines[symbol][interval]
+	byInterval := m.klines[symbol]
+	buf := byInterval[interval]
+	if len(buf) == 0 && interval != baseKlineInterval {
+		if aggregated, ok := aggregateKlines(byInterval[baseKlineInterval], interval); ok {
+			buf = aggregated
+		}
+	}
+
 	if limit > 0 && len(buf) > limit {
 		buf = buf[len(buf)-limit:]
 	}
 	out := make([]domain.Kline, len(buf))
 	copy(out, buf)
 	return out
+}
+
+const baseKlineInterval = "1m"
+
+// aggregateKlines rolls a 1m series up to a wider interval. It returns false for
+// intervals it cannot build, so the caller can treat them as empty.
+func aggregateKlines(base []domain.Kline, interval string) ([]domain.Kline, bool) {
+	width := intervalMillis(interval)
+	if width <= 0 || len(base) == 0 {
+		return nil, false
+	}
+
+	out := make([]domain.Kline, 0, len(base))
+	var current domain.Kline
+	have := false
+
+	for _, k := range base {
+		bucket := k.OpenTime - k.OpenTime%width
+		if !have || bucket != current.OpenTime {
+			if have {
+				out = append(out, current)
+			}
+			current = domain.Kline{
+				Interval: interval,
+				OpenTime: bucket,
+				Open:     k.Open,
+				High:     k.High,
+				Low:      k.Low,
+				Close:    k.Close,
+				Volume:   k.Volume,
+			}
+			have = true
+			continue
+		}
+
+		if k.High > current.High {
+			current.High = k.High
+		}
+		if k.Low < current.Low {
+			current.Low = k.Low
+		}
+		current.Close = k.Close
+		current.Volume += k.Volume
+	}
+	if have {
+		out = append(out, current)
+	}
+
+	now := time.Now().UnixMilli()
+	for i := range out {
+		out[i].Closed = out[i].OpenTime+width <= now
+	}
+	return out, true
+}
+
+func intervalMillis(interval string) int64 {
+	const minute = int64(60_000)
+	switch interval {
+	case "5m":
+		return 5 * minute
+	case "15m":
+		return 15 * minute
+	case "30m":
+		return 30 * minute
+	case "1h":
+		return 60 * minute
+	case "4h":
+		return 4 * 60 * minute
+	case "1d":
+		return 24 * 60 * minute
+	default:
+		return 0
+	}
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  controlStrategy,
   fetchRiskEvents,
   fetchStrategyMetrics,
   type StrategyMetric,
@@ -36,6 +37,7 @@ export function RiskPanel() {
   const live = useStore(strategyStore)
   const tick = useStore(execTickStore)
   const [rows, setRows] = useState<StrategyMetric[]>([])
+  const [busy, setBusy] = useState<string | null>(null)
 
   // Seed with recent history once. The endpoint may still be under
   // construction, so a failure just leaves the empty state in place.
@@ -77,6 +79,23 @@ export function RiskPanel() {
     live.map((item) => [`${item.account_id}:${item.strategy}`, item.state]),
   )
 
+  async function reset(row: StrategyMetric): Promise<void> {
+    const key = `${row.account_id}:${row.strategy}`
+    setBusy(key)
+    try {
+      await controlStrategy({
+        accountId: row.account_id,
+        strategy: row.strategy,
+        action: 'reset',
+      })
+      setRows(await fetchStrategyMetrics())
+    } catch {
+      // The next poll retries; leave the state as-is.
+    } finally {
+      setBusy(null)
+    }
+  }
+
   return (
     <section className="panel panel-risk">
       <div className="panel-head">
@@ -102,6 +121,17 @@ export function RiskPanel() {
                     <span className="strategy-name">{row.strategy}</span>
                     <span className="muted">#{row.account_id}</span>
                     <span className={`state ${stateClass(state)}`}>{state}</span>
+                    {state !== 'RUNNING' && (
+                      <button
+                        type="button"
+                        className="strategy-reset"
+                        onClick={() => void reset(row)}
+                        disabled={busy === key}
+                        title="人工确认：清除暂停/熔断状态"
+                      >
+                        {busy === key ? '…' : 'Reset'}
+                      </button>
+                    )}
                   </div>
                   <div className="strategy-metrics">
                     <span>

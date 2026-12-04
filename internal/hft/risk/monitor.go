@@ -16,6 +16,9 @@ const (
 	ActionCancelOnly Action = "CANCEL_ONLY"
 	ActionPause      Action = "PAUSE"
 	ActionHalt       Action = "HALT"
+	// ActionThrottle slows a strategy down for a short window and then clears
+	// itself, unlike Pause (cooldown-dependent) and Halt (manual reset).
+	ActionThrottle Action = "THROTTLE"
 )
 
 // Decision codes produced by the intraday monitor. They share the Code space
@@ -29,6 +32,8 @@ const (
 	CodeStrategyHalted = "STRATEGY_HALTED"
 	CodeCancelOnly     = "CANCEL_ONLY"
 	CodeResumed        = "RESUMED"
+	CodeAbnormalFill   = "ABNORMAL_FILL"
+	CodeThrottled      = "RATE_THROTTLED"
 )
 
 // IntradayConfig controls post-trade monitoring. Zero values disable the
@@ -54,6 +59,14 @@ type IntradayConfig struct {
 	// ResumeAuto re-enables a paused strategy after Cooldown. When false a
 	// breach escalates to HALT and needs a manual Reset.
 	ResumeAuto bool
+	// MaxFillDeviationBps trips a breaker when a fill price deviates from the
+	// reference mid by more than this. Zero disables it.
+	MaxFillDeviationBps int64
+	// ThrottleOrdersPerWindow and ThrottleWindow implement 徐频: once the window
+	// holds more than this many orders and cancels, new orders are rejected with
+	// RATE_THROTTLED for ThrottleWindow instead of pausing the strategy.
+	ThrottleOrdersPerWindow int
+	ThrottleWindow          time.Duration
 }
 
 // Enabled reports whether any intraday check is configured.
@@ -61,7 +74,9 @@ func (c IntradayConfig) Enabled() bool {
 	return c.MaxCancelRatioBps > 0 ||
 		c.MaxOpenOrders > 0 ||
 		c.MaxDailyLoss > 0 ||
-		c.MaxDrawdownBps > 0
+		c.MaxDrawdownBps > 0 ||
+		c.MaxFillDeviationBps > 0 ||
+		c.ThrottleOrdersPerWindow > 0
 }
 
 // Trigger describes a state change caused by a breach. Callers persist and
@@ -165,6 +180,20 @@ func (m *Monitor) Check(sub Subject, now time.Time) (Decision, []Trigger) {
 
 	case ActionCancelOnly:
 		return reject(CodeCancelOnly, st.message), nil
+
+	case ActionThrottle:
+		if now.Before(st.until) {
+			return reject(CodeThrottled, st.message), nil
+		}
+		st.action = ActionAllow
+		st.reason = ""
+		st.message = ""
+		st.until = time.Time{}
+		triggers = append(triggers, Trigger{
+			Code:    CodeResumed,
+			Action:  ActionAllow,
+			Message: "throttle lifted",
+		})
 	}
 
 	if m.cfg.MaxOpenOrders > 0 && st.open >= m.cfg.MaxOpenOrders {
@@ -179,6 +208,14 @@ func (m *Monitor) Check(sub Subject, now time.Time) (Decision, []Trigger) {
 			m.cancelRatioBpsLocked(st), m.cfg.MaxCancelRatioBps, m.cfg.CancelWindow)
 		triggers = append(triggers, m.tripLocked(st, CodeCancelRatio, action, msg, now))
 		return reject(actionCode(action), msg), triggers
+	}
+
+	if m.cfg.ThrottleOrdersPerWindow > 0 && m.cfg.ThrottleWindow > 0 &&
+		st.orders+st.cancels > m.cfg.ThrottleOrdersPerWindow {
+		msg := fmt.Sprintf("order rate %d over %s exceeds throttle %d",
+			st.orders+st.cancels, m.cfg.ThrottleWindow, m.cfg.ThrottleOrdersPerWindow)
+		triggers = append(triggers, m.tripThrottleLocked(st, msg, now))
+		return reject(CodeThrottled, msg), triggers
 	}
 
 	return Decision{Approved: true, Code: CodeOK}, triggers
@@ -359,6 +396,71 @@ func (m *Monitor) OnCancel(sub Subject, now time.Time) {
 	if st.open > 0 {
 		st.open--
 	}
+}
+
+// OnFill checks one fill against the reference mid and trips a breaker when the
+// deviation is too large. It is the 成交异常 check: a fill far from the book
+// suggests a bad price, a stale reference or a broken venue.
+func (m *Monitor) OnFill(sub Subject, fillPrice, referencePrice int64, now time.Time) []Trigger {
+	if !m.cfg.Enabled() || m.cfg.MaxFillDeviationBps <= 0 {
+		return nil
+	}
+	if fillPrice <= 0 || referencePrice <= 0 {
+		return nil
+	}
+	if now.IsZero() {
+		now = m.now()
+	}
+
+	diff := fillPrice - referencePrice
+	if diff < 0 {
+		diff = -diff
+	}
+	if !mulGt(uint64(diff), 10_000, uint64(referencePrice), uint64(m.cfg.MaxFillDeviationBps)) {
+		return nil
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	st := m.stateLocked(sub.normalized(), now)
+	if st.action == ActionHalt {
+		return nil
+	}
+
+	action := m.breachAction()
+	msg := fmt.Sprintf("fill %d deviates from reference %d by more than %d bps",
+		fillPrice, referencePrice, m.cfg.MaxFillDeviationBps)
+	return []Trigger{m.tripLocked(st, CodeAbnormalFill, action, msg, now)}
+}
+
+// SetCancelOnly puts a strategy into 只撤不下 mode: new orders are rejected but
+// cancels still work.
+func (m *Monitor) SetCancelOnly(sub Subject, message string) {
+	if message == "" {
+		message = "cancel-only mode set by operator"
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	st := m.stateLocked(sub.normalized(), m.now())
+	st.action = ActionCancelOnly
+	st.reason = CodeCancelOnly
+	st.message = message
+	st.until = time.Time{}
+}
+
+func (m *Monitor) tripThrottleLocked(st *monitorState, msg string, now time.Time) Trigger {
+	st.action = ActionThrottle
+	st.reason = CodeThrottled
+	st.message = msg
+	st.until = now.Add(m.cfg.ThrottleWindow)
+	st.orders = 0
+	st.cancels = 0
+	st.windowStart = now
+
+	return Trigger{Code: CodeThrottled, Action: ActionThrottle, Message: msg}
 }
 
 // State returns the current action and its message.
