@@ -2,6 +2,7 @@ package risk
 
 import (
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 )
@@ -75,6 +76,7 @@ type monitorState struct {
 	windowStart time.Time
 	orders      int
 	cancels     int
+	fills       int
 	open        int
 	peakEquity  int64
 
@@ -256,6 +258,86 @@ func (m *Monitor) OnOrderClosed(sub Subject) {
 	st := m.stateLocked(sub.normalized(), m.now())
 	if st.open > 0 {
 		st.open--
+	}
+}
+
+// StrategySnapshot is a read-only view of one strategy's intraday state. It
+// backs the strategy monitor panel and never mutates the monitor.
+type StrategySnapshot struct {
+	AccountID      uint64
+	Strategy       string
+	Action         Action
+	Message        string
+	Orders         int
+	Fills          int
+	Cancels        int
+	OpenOrders     int
+	PeakEquity     int64
+	CancelRatioBps int64
+}
+
+// OnOrderFilled records a fully filled order for the fill-rate metric. Partial
+// fills are not counted; the order counts once when it reaches FILLED.
+func (m *Monitor) OnOrderFilled(sub Subject) {
+	if !m.cfg.Enabled() {
+		return
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	st := m.stateLocked(sub.normalized(), m.now())
+	st.fills++
+}
+
+// Snapshot returns one strategy's state. The second return is false when the
+// strategy has no recorded activity.
+func (m *Monitor) Snapshot(sub Subject) (StrategySnapshot, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	st := m.states[sub.normalized()]
+	if st == nil {
+		return StrategySnapshot{}, false
+	}
+	return m.snapshotLocked(sub.normalized(), st), true
+}
+
+// Snapshots returns one entry per tracked (account, strategy), sorted by
+// account then strategy.
+func (m *Monitor) Snapshots() []StrategySnapshot {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	out := make([]StrategySnapshot, 0, len(m.states))
+	for sub, st := range m.states {
+		out = append(out, m.snapshotLocked(sub, st))
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].AccountID != out[j].AccountID {
+			return out[i].AccountID < out[j].AccountID
+		}
+		return out[i].Strategy < out[j].Strategy
+	})
+	return out
+}
+
+func (m *Monitor) snapshotLocked(sub Subject, st *monitorState) StrategySnapshot {
+	action := st.action
+	if action == "" {
+		action = ActionAllow
+	}
+	return StrategySnapshot{
+		AccountID:      sub.AccountID,
+		Strategy:       sub.Strategy,
+		Action:         action,
+		Message:        st.message,
+		Orders:         st.orders,
+		Fills:          st.fills,
+		Cancels:        st.cancels,
+		OpenOrders:     st.open,
+		PeakEquity:     st.peakEquity,
+		CancelRatioBps: m.cancelRatioBpsLocked(st),
 	}
 }
 

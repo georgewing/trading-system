@@ -192,6 +192,7 @@ func Run(ctx context.Context, cfg *Config) error {
 
 	var riskHub *ws.RiskHub
 	var riskSink *risk.AsyncSink
+	var riskEngine *risk.Engine
 	if cfg.Risk.Enabled {
 		maxOrderQty, err := scaleBy(cfg.Risk.MaxOrderQty, quantityScale)
 		if err != nil {
@@ -223,7 +224,7 @@ func Run(ctx context.Context, cfg *Config) error {
 		riskSink = risk.NewAsyncSink(riskSinks, 1024, metrics)
 
 		intraday := cfg.Risk.Intraday
-		riskEngine := risk.NewEngine(risk.EngineConfig{
+		riskEngine = risk.NewEngine(risk.EngineConfig{
 			PreTrade: risk.Config{
 				SymbolWhitelist:    cfg.Risk.SymbolWhitelist,
 				MaxOrderQty:        maxOrderQty,
@@ -422,6 +423,9 @@ func Run(ctx context.Context, cfg *Config) error {
 	apiMux.Handle("/api/v1/order/cancel", tradinghttp.MakeCancelEndpoint(bus))
 	apiMux.Handle("/api/v1/order/cancel/batch", tradinghttp.MakeBatchCancelEndpoint(bus))
 	apiMux.Handle("/api/v1/risk/events", tradinghttp.MakeRiskEventsEndpoint(riskEventLister(pgWriter)))
+	apiMux.Handle("/api/v1/strategies", tradinghttp.MakeStrategyMetricsEndpoint(
+		strategyMetricsReader(riskEngine, cfg.Matcher.PricePrecision, cfg.Matcher.QuantityPrecision),
+	))
 
 	snapshotter := plane.snapshotter()
 	apiMux.Handle("/api/v1/market/depth", tradinghttp.MakeDepthEndpoint(

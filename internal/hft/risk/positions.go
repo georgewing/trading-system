@@ -282,6 +282,55 @@ func (p *Positions) StrategyEquity(accountID uint64, strategy string) int64 {
 }
 
 // ClosedTrades returns the number of closing fills and how many were profitable.
+// StrategyPosition is one strategy's attribution snapshot for one symbol.
+// Qty is signed; Realized and Unrealized are in notional units (ticks * lots).
+type StrategyPosition struct {
+	AccountID  uint64
+	Strategy   string
+	Symbol     string
+	Qty        int64
+	AvgCost    int64
+	Mark       int64
+	Realized   int64
+	Unrealized int64
+}
+
+// ListStrategies returns attribution snapshots sorted by account, strategy and
+// symbol. A non-zero accountID filters to that account.
+func (p *Positions) ListStrategies(accountID uint64) []StrategyPosition {
+	p.mu.RLock()
+	out := make([]StrategyPosition, 0, len(p.strategy)*2)
+	for sk, bySymbol := range p.strategy {
+		if accountID != 0 && sk.AccountID != accountID {
+			continue
+		}
+		for symbol, pos := range bySymbol {
+			out = append(out, StrategyPosition{
+				AccountID:  sk.AccountID,
+				Strategy:   sk.Strategy,
+				Symbol:     symbol,
+				Qty:        pos.Qty,
+				AvgCost:    pos.AvgCost,
+				Mark:       pos.Mark,
+				Realized:   pos.Realized,
+				Unrealized: pos.Unrealized(),
+			})
+		}
+	}
+	p.mu.RUnlock()
+
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].AccountID != out[j].AccountID {
+			return out[i].AccountID < out[j].AccountID
+		}
+		if out[i].Strategy != out[j].Strategy {
+			return out[i].Strategy < out[j].Strategy
+		}
+		return out[i].Symbol < out[j].Symbol
+	})
+	return out
+}
+
 func (p *Positions) ClosedTrades() (wins, total int) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()

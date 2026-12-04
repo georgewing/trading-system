@@ -68,6 +68,38 @@ export async function fetchAccount(accountId = 0): Promise<AccountSummary> {
   return (await res.json()) as AccountSummary
 }
 
+/** One row of GET /api/v1/strategies. Decimal fields are strings; rates are bps. */
+export interface StrategyMetric {
+  account_id: number
+  strategy: string
+  state: string
+  message?: string
+  equity: string
+  peak_equity: string
+  drawdown_bps: number
+  realized: string
+  unrealized: string
+  position: string
+  exposure: string
+  orders: number
+  fills: number
+  cancels: number
+  open_orders: number
+  cancel_ratio_bps: number
+}
+
+interface StrategyMetricsResponse {
+  strategies: StrategyMetric[]
+}
+
+/** Per-strategy monitor rows: PnL, drawdown, rates, position and exposure. */
+export async function fetchStrategyMetrics(): Promise<StrategyMetric[]> {
+  const res = await fetch('/api/v1/strategies')
+  if (!res.ok) throw new Error(await readError(res))
+  const body = (await res.json()) as StrategyMetricsResponse
+  return body.strategies ?? []
+}
+
 /** Result of one order inside a batch cancel. */
 export interface BatchCanceledOrder {
   order_id: string

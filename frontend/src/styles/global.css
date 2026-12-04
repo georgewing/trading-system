@@ -715,39 +715,66 @@ select {
   overflow-y: auto;
 }
 
-.strategy-states {
+.strategy-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  padding: 6px 12px;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
   border-bottom: 1px solid var(--border);
 }
 
-.strategy-state {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
+.strategy-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.strategy-state .strategy-name {
-  color: var(--muted);
+.strategy-row-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.strategy-state .state {
+.strategy-row-head .strategy-name {
+  font-size: 11px;
   font-weight: 600;
 }
 
-.strategy-state .state.running {
+.strategy-row-head .muted {
+  font-size: 10px;
+}
+
+.strategy-row-head .state {
+  margin-left: auto;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.strategy-row-head .state.running {
   color: var(--up);
 }
 
-.strategy-state .state.paused {
+.strategy-row-head .state.paused {
   color: #d29922;
 }
 
-.strategy-state .state.halted {
+.strategy-row-head .state.halted {
   color: var(--down);
+}
+
+.strategy-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1px 10px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.strategy-metrics b {
+  margin-left: 4px;
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .risk-row {

@@ -90,7 +90,7 @@ SNOWFLAKE_WORKER_ID=1 go run ./cmd/hft-server -config ./configs/config.offline.y
 | 订单 / 撤单 | `GET /api/v1/orders`；`POST /api/v1/order/cancel`、`/cancel/batch` |
 | 持仓 / 账户 | `GET /api/v1/positions`、`GET /api/v1/account` |
 | 风控面板 | WS `risk` 主题；`GET /api/v1/risk/events` |
-| 策略状态 | `strategy_state` 指标 + 风控事件 |
+| 策略状态 | `strategy.status` 主题；`GET /api/v1/strategies` |
 | 回测 | `cmd/backtest` + `configs/backtest.example.yaml` |
 | 系统健康 | `GET /metrics` |
 | 成交记录 | `GET /api/v1/trades`（需启用 Postgres 才有数据） |
@@ -109,7 +109,7 @@ SNOWFLAKE_WORKER_ID=1 go run ./cmd/hft-server -config ./configs/config.offline.y
 8. 订单列表过滤（账户 / 品种 / 状态 / 时间）—— 已补齐。
 9. WS 契约已全部补齐：`market.tick`、`market.depth.delta`、`order.*`、`strategy.status`、`system.metric`。
 10. 数据中台：行情逐笔 / 深度快照 / 多周期 K 线（1s/1m/5m/1h）已落库；剩回测任务落库与增量盘口。
-11. 实时策略监控面板（收益 / 回撤 / 成交率 / 撤单率 / 持仓 / 敞口）。
+11. 实时策略监控：已补齐（`GET /api/v1/strategies` 返回收益 / 回撤 / 成交率 / 撤单率 / 持仓 / 敞口）。
 12. 策略沙盒隔离。
 13. 部署与验收：灰度发布、审计、压测基线、故障演练。
 

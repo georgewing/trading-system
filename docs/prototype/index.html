@@ -545,7 +545,7 @@
         <tbody>
           <tr><td>低延迟 Go 执行网关</td><td><span class="badge warn">部分</span></td><td>pipeline + risk + routing + PaperVenue + Binance venue（默认关闭）+ Prometheus</td><td>延迟基线与压测未建立</td></tr>
           <tr><td>实时行情网关</td><td><span class="badge warn">部分</span></td><td>Binance WS → 标准化 → /ws（depth / trade / kline）</td><td>无 tick 主题、depth 无增量</td></tr>
-          <tr><td>Web 交易终端</td><td><span class="badge warn">部分</span></td><td>K 线 / 盘口 / 逐笔 / 订单 / 账户 / 持仓 / 风控</td><td>分时、Canvas、实时策略监控</td></tr>
+          <tr><td>Web 交易终端</td><td><span class="badge warn">部分</span></td><td>K 线 / 分时 / 盘口 / 逐笔 / 订单 / 账户 / 持仓 / 风控 / 策略监控</td><td>Canvas 渲染、登录</td></tr>
           <tr><td>金融数据中台</td><td><span class="badge warn">部分</span></td><td>ClickHouse：market_trades / depth_snapshots / mkt_kline_{1s,1m,5m,1h}</td><td>回测任务落库、增量盘口</td></tr>
           <tr><td>策略回测框架</td><td><span class="badge warn">部分</span></td><td>cmd/backtest + market_maker / stat_arb + 绩效报告</td><td>Web 触发与任务管理</td></tr>
           <tr><td>事前 / 事中风控</td><td><span class="badge warn">部分</span></td><td>见风控中心「风控矩阵」</td><td>杠杆、成交异常、盘口冲击、降频</td></tr>
@@ -623,7 +623,7 @@
           <tr><td>统一策略接口</td><td><span class="badge ok">已实现</span></td><td>internal/strategy</td></tr>
           <tr><td>策略沙盒隔离</td><td><span class="badge todo">未启动</span></td><td>同进程运行，无隔离</td></tr>
           <tr><td>历史回放 / 模拟撮合 / 费率滑点 / 绩效</td><td><span class="badge ok">已实现</span></td><td>cmd/backtest</td></tr>
-          <tr><td>实时策略监控面板（收益/回撤/成交率/撤单率/持仓/敞口）</td><td><span class="badge warn">部分</span></td><td>回测报告有；实时侧仅有状态卡</td></tr>
+          <tr><td>实时策略监控面板（收益/回撤/成交率/撤单率/持仓/敞口）</td><td><span class="badge ok">已实现</span></td><td>GET /api/v1/strategies；终端 Risk 面板展示</td></tr>
           <tr><td>事前风控</td><td><span class="badge warn">部分</span></td><td>见风控矩阵；缺账户权限与登录</td></tr>
           <tr><td>事中风控</td><td><span class="badge warn">部分</span></td><td>撤单率/挂单数/日亏损/回撤/熔断已实现；缺成交异常</td></tr>
           <tr><td>风控结果进链路：拒单/降频/只撤不下/暂停/人工确认</td><td><span class="badge warn">部分</span></td><td>拒单、暂停已实现；CANCEL_ONLY 已建模无入口；降频与人工确认缺</td></tr>
@@ -748,7 +748,7 @@
       <div class="card"><h3>8. 订单列表过滤 <span class="badge ok">已补齐</span></h3><p class="muted">支持 account_id / symbol / status / from / to。</p></div>
       <div class="card"><h3>9. WS 契约对齐 <span class="badge ok">已完成</span></h3><p class="muted">market.tick / depth.delta / order.* / strategy.status / system.metric 均已实现。</p></div>
       <div class="card"><h3>10. 数据中台</h3><p class="muted">行情逐笔 / 深度快照 / 多周期 K 线已落库；剩回测任务落库与增量盘口。</p></div>
-      <div class="card"><h3>11. 实时策略监控</h3><p class="muted">收益/回撤/成交率/撤单率/持仓/敞口，目前只在回测报告里。</p></div>
+      <div class="card"><h3>11. 实时策略监控 <span class="badge ok">已补齐</span></h3><p class="muted">GET /api/v1/strategies 返回收益/回撤/成交率/撤单率/持仓/敞口，终端 Risk 面板展示。</p></div>
       <div class="card"><h3>12. 策略沙盒</h3><p class="muted">隔离策略异常对核心链路的影响。</p></div>
       <div class="card"><h3>13. 部署与验收</h3><p class="muted">灰度发布、审计、压测基线与故障演练。</p></div>
     </div>
@@ -763,7 +763,7 @@
           <tr><td>订单与撤单</td><td>GET /api/v1/orders，POST /api/v1/order/cancel[/batch]</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>持仓 / 账户</td><td>GET /api/v1/positions，GET /api/v1/account</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>风控面板</td><td>WS risk 主题，GET /api/v1/risk/events</td><td><span class="badge ok">已实现</span></td></tr>
-          <tr><td>策略状态</td><td>strategy_state 指标 + 风控事件</td><td><span class="badge ok">已实现</span></td></tr>
+          <tr><td>策略状态 / 监控</td><td>strategy.status 主题；GET /api/v1/strategies</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>回测</td><td>cmd/backtest + configs/backtest.example.yaml</td><td><span class="badge warn">CLI</span></td></tr>
           <tr><td>系统健康</td><td>GET /metrics</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>成交记录</td><td>GET /api/v1/trades</td><td><span class="badge todo">待补</span></td></tr>

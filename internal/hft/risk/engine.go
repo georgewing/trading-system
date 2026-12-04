@@ -190,7 +190,10 @@ func (e *Engine) OnExecReport(order engine.Order, report engine.ExecReport) {
 
 	sub := subjectFor(order)
 	switch report.Status {
-	case engine.OrderStatusFilled, engine.OrderStatusCanceled, engine.OrderStatusRejected:
+	case engine.OrderStatusFilled:
+		e.monitor.OnOrderClosed(sub)
+		e.monitor.OnOrderFilled(sub)
+	case engine.OrderStatusCanceled, engine.OrderStatusRejected:
 		e.monitor.OnOrderClosed(sub)
 	}
 
