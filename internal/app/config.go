@@ -120,6 +120,14 @@ type RiskConfig struct {
 	WindowSeconds      int      `yaml:"window_seconds"`
 	MaxPosition        int64    `yaml:"max_position"`
 
+	// MaxLeverageBps caps exposure/equity (10000 = 1x). Requires InitialEquity.
+	MaxLeverageBps int64 `yaml:"max_leverage_bps"`
+	// MaxImpactBps caps order qty as a share of opposing top-N depth.
+	MaxImpactBps int64 `yaml:"max_impact_bps"`
+	// InitialEquity is the capital used as the leverage denominator, in notional
+	// units (ticks * lots). Zero disables the leverage check.
+	InitialEquity int64 `yaml:"initial_equity"`
+
 	Intraday IntradayRiskConfig `yaml:"intraday"`
 }
 

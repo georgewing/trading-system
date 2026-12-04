@@ -23,6 +23,8 @@ const (
 	CodePriceBand        = "PRICE_BAND"
 	CodeMaxPosition      = "MAX_POSITION"
 	CodeRateLimit        = "RATE_LIMIT"
+	CodeMaxLeverage      = "MAX_LEVERAGE"
+	CodeMarketImpact     = "MARKET_IMPACT"
 )
 
 // Request describes a single order for risk evaluation. Price and Qty use the
@@ -41,6 +43,14 @@ type Request struct {
 	ReferencePrice  int64     // Optional; enables the price band check when > 0.
 	CurrentPosition int64     // Signed position before this order.
 	Now             time.Time // Optional; rate limit clock, defaults to time.Now.
+
+	// Equity is the account equity in notional units (ticks * lots). A positive
+	// value enables the leverage check.
+	Equity int64
+	// OpposingDepth is the resting quantity on the side this order would hit,
+	// summed over the configured top-N book levels. A positive value enables the
+	// market impact check.
+	OpposingDepth int64
 }
 
 // Decision is the outcome of a risk check.
@@ -61,6 +71,14 @@ type Config struct {
 	MaxOrdersPerWindow int
 	Window             time.Duration
 	MaxPosition        int64
+
+	// MaxLeverageBps caps exposure/equity in basis points (10000 = 1x,
+	// 20000 = 2x). Requires a positive Equity on the request; 0 disables it.
+	MaxLeverageBps int64
+	// MaxImpactBps caps order quantity as a share of the opposing top-of-book
+	// depth, in basis points (10000 = the whole depth). Requires a positive
+	// OpposingDepth on the request; 0 disables it.
+	MaxImpactBps int64
 }
 
 // Guard evaluates pre-trade risk checks. It is safe for concurrent use.
@@ -135,6 +153,23 @@ func (g *Guard) Check(ctx context.Context, req Request) Decision {
 		return reject(CodeMaxPosition, fmt.Sprintf("position after order exceeds max %d", cfg.MaxPosition))
 	}
 
+	if cfg.MaxLeverageBps > 0 && req.Equity != 0 {
+		if req.Equity < 0 {
+			return reject(CodeMaxLeverage, fmt.Sprintf("account equity %d is negative", req.Equity))
+		}
+		if leverageExceeds(req, cfg.MaxLeverageBps) {
+			return reject(CodeMaxLeverage, fmt.Sprintf(
+				"leverage after order exceeds %d bps of equity %d", cfg.MaxLeverageBps, req.Equity,
+			))
+		}
+	}
+
+	if cfg.MaxImpactBps > 0 && req.OpposingDepth > 0 && impactExceeds(req.Qty, req.OpposingDepth, cfg.MaxImpactBps) {
+		return reject(CodeMarketImpact, fmt.Sprintf(
+			"order qty %d exceeds %d bps of opposing depth %d", req.Qty, cfg.MaxImpactBps, req.OpposingDepth,
+		))
+	}
+
 	now := req.Now
 	if now.IsZero() {
 		now = time.Now()
@@ -198,18 +233,60 @@ func outsidePriceBand(price, ref, bps int64) bool {
 	return mulGt(uint64(diff), 10000, uint64(ref), uint64(bps))
 }
 
-// positionExceeds applies the signed order quantity to the current position
-// and rejects on overflow or on exceeding +/- max.
-func positionExceeds(req Request, max int64) bool {
+// positionAfterOrder returns the signed position after this order, and false on
+// overflow.
+func positionAfterOrder(req Request) (int64, bool) {
 	delta := req.Qty
 	if req.Side == engine.SideSell {
 		delta = -delta
 	}
-	pos, ok := addInt64(req.CurrentPosition, delta)
+	return addInt64(req.CurrentPosition, delta)
+}
+
+// positionExceeds applies the signed order quantity to the current position
+// and rejects on overflow or on exceeding +/- max.
+func positionExceeds(req Request, max int64) bool {
+	pos, ok := positionAfterOrder(req)
 	if !ok {
 		return true
 	}
 	return pos > max || pos < -max
+}
+
+// leverageExceeds reports whether exposure after this order divided by equity is
+// above maxBps (10000 = 1x).
+//
+// The comparison runs in float64 because exposure can exceed int64 (a large
+// position times a large price); saturating integers would make an enormous
+// order look small. This is a threshold test, not an accounting value, so the
+// 53-bit mantissa is more than enough.
+func leverageExceeds(req Request, maxBps int64) bool {
+	price := req.Price
+	if price <= 0 {
+		price = req.ReferencePrice
+	}
+	if price <= 0 {
+		return false
+	}
+
+	pos, ok := positionAfterOrder(req)
+	if !ok {
+		return true
+	}
+	if pos < 0 {
+		pos = -pos
+	}
+
+	leverage := (float64(pos) * float64(price)) / float64(req.Equity)
+	return leverage > float64(maxBps)/10_000
+}
+
+// impactExceeds reports whether qty/depth > bps/10000 without overflowing.
+func impactExceeds(qty, depth, bps int64) bool {
+	if qty <= 0 || depth <= 0 || bps <= 0 {
+		return false
+	}
+	return mulGt(uint64(qty), 10000, uint64(depth), uint64(bps))
 }
 
 // mulGt reports whether a*b > c*d for non-negative operands.

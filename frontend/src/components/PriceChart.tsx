@@ -2,11 +2,12 @@ import {
   ColorType,
   CrosshairMode,
   createChart,
-  type CandlestickData,
-  type HistogramData,
-  type IChartApi,
-  type ISeriesApi,
-  type UTCTimestamp,
+  	type CandlestickData,
+  	type HistogramData,
+  	type IChartApi,
+  	type ISeriesApi,
+  	type LineData,
+  	type UTCTimestamp,
 } from 'lightweight-charts'
 import { useEffect, useRef, useState } from 'react'
 import type { KlineData } from '../api/envelope'
@@ -32,6 +33,14 @@ const RANGES: RangeOption[] = [
   { key: '24H', spanMs: 24 * 60 * MINUTE_MS, limit: 1000 },
   { key: 'ALL', spanMs: null, limit: 1000 },
 ]
+
+// toPoint renders a candle close as a line point for the line (分时) view.
+function toPoint(k: KlineData): LineData {
+  return {
+    time: (k.open_time / 1000) as UTCTimestamp,
+    value: Number(k.close),
+  }
+}
 
 function toCandle(k: KlineData): CandlestickData {
   return {
@@ -61,6 +70,7 @@ export function PriceChart() {
   const chartRef = useRef<IChartApi | null>(null)
   const candleRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null)
+  const lineRef = useRef<ISeriesApi<'Line'> | null>(null)
   const renderedRef = useRef<{ first: number; length: number }>({
     first: 0,
     length: 0,
@@ -73,6 +83,7 @@ export function PriceChart() {
   const [range, setRange] = useState<RangeKey | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [mode, setMode] = useState<'candles' | 'line'>('candles')
 
   useEffect(() => {
     aliveRef.current = true
@@ -126,9 +137,18 @@ export function PriceChart() {
       scaleMargins: { top: 0.82, bottom: 0 },
     })
 
+    const line = chart.addLineSeries({
+      color: '#58a6ff',
+      lineWidth: 2,
+      priceLineVisible: false,
+      lastValueVisible: true,
+      visible: false,
+    })
+
     chartRef.current = chart
     candleRef.current = candles
     volumeRef.current = volume
+    lineRef.current = line
 
     const observer = new ResizeObserver(() => {
       chart.applyOptions({ width: el.clientWidth, height: el.clientHeight })
@@ -141,6 +161,7 @@ export function PriceChart() {
       chartRef.current = null
       candleRef.current = null
       volumeRef.current = null
+      lineRef.current = null
       renderedRef.current = { first: 0, length: 0 }
       replacedRef.current = false
     }
@@ -149,13 +170,15 @@ export function PriceChart() {
   useEffect(() => {
     const candles = candleRef.current
     const volume = volumeRef.current
-    if (!candles || !volume) return
+    const line = lineRef.current
+    if (!candles || !volume || !line) return
 
     // Clear explicitly instead of returning early, otherwise the series keeps
     // showing candles the store no longer has.
     if (klines.length === 0) {
       candles.setData([])
       volume.setData([])
+      line.setData([])
       renderedRef.current = { first: 0, length: 0 }
       replacedRef.current = false
       return
@@ -177,15 +200,24 @@ export function PriceChart() {
     if (replaced) {
       candles.setData(klines.map(toCandle))
       volume.setData(klines.map(toVolume))
+      line.setData(klines.map(toPoint))
       chartRef.current?.timeScale().fitContent()
       replacedRef.current = false
     } else {
       candles.update(toCandle(last))
       volume.update(toVolume(last))
+      line.update(toPoint(last))
     }
 
     renderedRef.current = { first, length: klines.length }
   }, [klines])
+
+  // Swap the visible series when the user picks candles or the line (分时) view.
+  useEffect(() => {
+    candleRef.current?.applyOptions({ visible: mode === 'candles' })
+    lineRef.current?.applyOptions({ visible: mode === 'line' })
+    chartRef.current?.timeScale().fitContent()
+  }, [mode])
 
   async function loadRange(next: RangeKey): Promise<void> {
     const option = RANGES.find((r) => r.key === next)
@@ -242,6 +274,24 @@ export function PriceChart() {
             </span>
           )}
           {loading && <span className="muted">loading…</span>}
+          <div className="range-switch" role="group" aria-label="Chart view">
+            <button
+              type="button"
+              className={`range-btn${mode === 'candles' ? ' active' : ''}`}
+              onClick={() => setMode('candles')}
+              aria-pressed={mode === 'candles'}
+            >
+              Candles
+            </button>
+            <button
+              type="button"
+              className={`range-btn${mode === 'line' ? ' active' : ''}`}
+              onClick={() => setMode('line')}
+              aria-pressed={mode === 'line'}
+            >
+              Line
+            </button>
+          </div>
           <div className="range-switch" role="group" aria-label="History range">
             {RANGES.map((option) => (
               <button

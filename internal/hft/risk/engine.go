@@ -24,6 +24,9 @@ type Engine struct {
 	metrics   Metrics
 	refPrice  func(symbol string) int64
 	clock     func() time.Time
+
+	initialEquity int64
+	depth         func(symbol string) (bidQty, askQty int64, ok bool)
 }
 
 // EngineOption customizes an Engine.
@@ -68,6 +71,27 @@ func WithClock(fn func() time.Time) EngineOption {
 	}
 }
 
+// WithInitialEquity sets the capital used as the leverage denominator, in
+// notional units (ticks * lots). Equity = initial + realized + unrealized. A
+// non-positive value leaves the leverage check disabled.
+func WithInitialEquity(n int64) EngineOption {
+	return func(e *Engine) {
+		if n > 0 {
+			e.initialEquity = n
+		}
+	}
+}
+
+// WithDepth injects top-of-book depth for the market impact check. The callback
+// returns cumulative resting quantity on each side of the book.
+func WithDepth(fn func(symbol string) (bidQty, askQty int64, ok bool)) EngineOption {
+	return func(e *Engine) {
+		if fn != nil {
+			e.depth = fn
+		}
+	}
+}
+
 // NewEngine builds a risk engine. A nil positions ledger is replaced by an empty
 // one so callers cannot accidentally disable accounting with a nil pointer.
 func NewEngine(cfg EngineConfig, positions *Positions, opts ...EngineOption) *Engine {
@@ -105,6 +129,18 @@ func (e *Engine) Check(ctx context.Context, req Request) Decision {
 	if e.refPrice != nil {
 		if price := e.refPrice(req.Symbol); price > 0 {
 			req.ReferencePrice = price
+		}
+	}
+	if e.initialEquity > 0 && e.positions != nil {
+		req.Equity = satAdd(e.initialEquity, e.positions.AccountEquity(req.AccountID))
+	}
+	if e.depth != nil {
+		if bid, ask, ok := e.depth(req.Symbol); ok {
+			if req.Side == engine.SideBuy {
+				req.OpposingDepth = ask
+			} else {
+				req.OpposingDepth = bid
+			}
 		}
 	}
 

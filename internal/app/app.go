@@ -232,6 +232,8 @@ func Run(ctx context.Context, cfg *Config) error {
 				MaxOrdersPerWindow: cfg.Risk.MaxOrdersPerWindow,
 				Window:             time.Duration(cfg.Risk.WindowSeconds) * time.Second,
 				MaxPosition:        maxPosition,
+				MaxLeverageBps:     cfg.Risk.MaxLeverageBps,
+				MaxImpactBps:       cfg.Risk.MaxImpactBps,
 			},
 			Intraday: risk.IntradayConfig{
 				MaxCancelRatioBps: intraday.MaxCancelRatioBps,
@@ -245,15 +247,18 @@ func Run(ctx context.Context, cfg *Config) error {
 			},
 		}, positions,
 			risk.WithReferencePrice(referencePrice(plane.snapshotter())),
+			risk.WithDepth(referenceDepth(plane.snapshotter(), cfg.Market.DepthLevels)),
+			risk.WithInitialEquity(cfg.Risk.InitialEquity),
 			risk.WithEvents(riskSink),
 			risk.WithMetrics(metrics),
 		)
 		bus.SetRiskGuard(riskEngine, quantityScale)
 		bus.SetRiskPriceScale(priceScale)
 		bus.SetRiskObserver(riskEngine)
-		log.Printf("risk enabled: whitelist=%d max_order_qty_lots=%d max_notional_quote=%d price_band_bps=%d max_orders_per_window=%d window=%ds max_position_lots=%d",
+		log.Printf("risk enabled: whitelist=%d max_order_qty_lots=%d max_notional_quote=%d price_band_bps=%d max_orders_per_window=%d window=%ds max_position_lots=%d max_leverage_bps=%d max_impact_bps=%d initial_equity=%d",
 			len(cfg.Risk.SymbolWhitelist), maxOrderQty, cfg.Risk.MaxNotional, cfg.Risk.PriceBandBps,
-			cfg.Risk.MaxOrdersPerWindow, cfg.Risk.WindowSeconds, maxPosition)
+			cfg.Risk.MaxOrdersPerWindow, cfg.Risk.WindowSeconds, maxPosition,
+			cfg.Risk.MaxLeverageBps, cfg.Risk.MaxImpactBps, cfg.Risk.InitialEquity)
 		log.Printf("intraday risk: cancel_ratio_bps=%d cancel_window=%ds min_samples=%d max_open_orders=%d max_daily_loss=%d max_drawdown_bps=%d cooldown=%ds resume_auto=%v",
 			intraday.MaxCancelRatioBps, intraday.CancelWindowSeconds, intraday.MinCancelSamples,
 			intraday.MaxOpenOrders, intraday.MaxDailyLoss, intraday.MaxDrawdownBps,
@@ -675,6 +680,40 @@ func referencePrice(snap domain.Snapshotter) func(string) int64 {
 		}
 		return bid + (ask-bid)/2
 	}
+}
+
+// referenceDepth builds the opposing-depth provider used by the market impact
+// check. It sums resting quantity over the top levels on each side of the book.
+func referenceDepth(snap domain.Snapshotter, levels int) func(string) (int64, int64, bool) {
+	if snap == nil {
+		return nil
+	}
+	if levels <= 0 {
+		levels = 5
+	}
+	return func(symbol string) (int64, int64, bool) {
+		depth, ok := snap.Depth(symbol)
+		if !ok || len(depth.Bids) == 0 || len(depth.Asks) == 0 {
+			return 0, 0, false
+		}
+		return sumLevels(depth.Bids, levels), sumLevels(depth.Asks, levels), true
+	}
+}
+
+// sumLevels adds quantities over at most n levels, saturating on overflow.
+func sumLevels(levels []domain.Level, n int) int64 {
+	var sum int64
+	for i := 0; i < len(levels) && i < n; i++ {
+		q := levels[i].Qty
+		if q <= 0 {
+			continue
+		}
+		if sum > math.MaxInt64-q {
+			return math.MaxInt64
+		}
+		sum += q
+	}
+	return sum
 }
 
 func pow10(exp int) (int64, error) {

@@ -387,12 +387,12 @@
           <tr><td>单笔数量</td><td>max_order_qty</td><td><span class="badge ok">MAX_QTY</span></td></tr>
           <tr><td>价格偏离</td><td>price_band_bps</td><td><span class="badge ok">PRICE_BAND</span></td></tr>
           <tr><td>最大持仓</td><td>max_position</td><td><span class="badge ok">MAX_POSITION</span></td></tr>
-          <tr><td>最大杠杆</td><td>—</td><td><span class="badge todo">待补</span></td></tr>
+          <tr><td>最大杠杆</td><td>max_leverage_bps / initial_equity</td><td><span class="badge ok">MAX_LEVERAGE</span></td></tr>
           <tr><td rowspan="6">事中</td><td>订单频率</td><td>max_orders_per_window</td><td><span class="badge ok">RATE_LIMIT</span></td></tr>
           <tr><td>撤单频率</td><td>max_cancel_ratio_bps</td><td><span class="badge ok">CANCEL_RATIO</span></td></tr>
           <tr><td>成交异常</td><td>—</td><td><span class="badge todo">待补</span></td></tr>
           <tr><td>亏损阈值</td><td>max_daily_loss</td><td><span class="badge ok">DAILY_LOSS</span></td></tr>
-          <tr><td>盘口冲击</td><td>—</td><td><span class="badge todo">待补</span></td></tr>
+          <tr><td>盘口冲击</td><td>max_impact_bps</td><td><span class="badge ok">MARKET_IMPACT</span></td></tr>
           <tr><td>策略熔断</td><td>max_drawdown_bps / cooldown</td><td><span class="badge ok">DRAWDOWN / HALT</span></td></tr>
         </tbody>
       </table>
@@ -511,7 +511,7 @@
         <thead><tr><th>主题</th><th>消息类型</th><th>状态</th></tr></thead>
         <tbody>
           <tr><td>depth:SYMBOL</td><td>market.depth（全量）</td><td><span class="badge ok">已实现</span></td></tr>
-          <tr><td>—</td><td>market.depth.delta</td><td><span class="badge todo">待补</span></td></tr>
+          <tr><td>depth.delta:SYMBOL</td><td>market.depth.delta</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>trade:SYMBOL</td><td>market.trade / .snapshot</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>—</td><td>market.tick</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>kline:SYMBOL:1m</td><td>market.kline / .snapshot</td><td><span class="badge ok">已实现（仅 1m）</span></td></tr>
@@ -589,7 +589,7 @@
         <thead><tr><th>要求</th><th>状态</th><th>现状 / 缺口</th></tr></thead>
         <tbody>
           <tr><td>React + TypeScript</td><td><span class="badge ok">已实现</span></td><td>Vite + React 18</td></tr>
-          <tr><td>K 线 / 分时 / 逐笔 / 盘口 / 订单簿</td><td><span class="badge warn">部分</span></td><td>无分时图</td></tr>
+          <tr><td>K 线 / 分时 / 逐笔 / 盘口 / 订单簿</td><td><span class="badge ok">已实现</span></td><td>K 线 + 分时（Line）切换</td></tr>
           <tr><td>TradingView/ECharts + Canvas 渲染</td><td><span class="badge warn">部分</span></td><td>lightweight-charts；盘口与成交流为 DOM 渲染</td></tr>
           <tr><td>虚拟列表 / 增量渲染 / 节流</td><td><span class="badge ok">已实现</span></td><td>TradeTape 窗口化 + 批量 flush</td></tr>
           <tr><td>下单 / 撤单 / 批量撤单 / 状态跟踪 / 回报 / 账户 / 持仓</td><td><span class="badge ok">已实现</span></td><td>含 /cancel/batch</td></tr>
@@ -624,8 +624,8 @@
           <tr><td>策略沙盒隔离</td><td><span class="badge todo">未启动</span></td><td>同进程运行，无隔离</td></tr>
           <tr><td>历史回放 / 模拟撮合 / 费率滑点 / 绩效</td><td><span class="badge ok">已实现</span></td><td>cmd/backtest</td></tr>
           <tr><td>实时策略监控面板（收益/回撤/成交率/撤单率/持仓/敞口）</td><td><span class="badge warn">部分</span></td><td>回测报告有；实时侧仅有状态卡</td></tr>
-          <tr><td>事前风控</td><td><span class="badge warn">部分</span></td><td>见风控中心「风控矩阵」，缺最大杠杆与账户权限</td></tr>
-          <tr><td>事中风控</td><td><span class="badge warn">部分</span></td><td>缺成交异常、盘口冲击、按策略的订单频率</td></tr>
+          <tr><td>事前风控</td><td><span class="badge warn">部分</span></td><td>见风控矩阵；缺账户权限与登录</td></tr>
+          <tr><td>事中风控</td><td><span class="badge warn">部分</span></td><td>撤单率/挂单数/日亏损/回撤/熔断已实现；缺成交异常</td></tr>
           <tr><td>风控结果进链路：拒单/降频/只撤不下/暂停/人工确认</td><td><span class="badge warn">部分</span></td><td>拒单、暂停已实现；CANCEL_ONLY 已建模无入口；降频与人工确认缺</td></tr>
           <tr><td>风控事件落库并推送</td><td><span class="badge ok">已实现</span></td><td>risk_events + WS risk 主题</td></tr>
         </tbody>
@@ -646,7 +646,7 @@
           <tr><td>GET /api/v1/risk/events</td><td><span class="badge ok">已实现</span></td><td>支持 account/symbol/code/before_id</td></tr>
           <tr><td>WS /ws</td><td><span class="badge ok">已实现</span></td><td>见系统健康「WS 主题」</td></tr>
           <tr><td>WS market.tick</td><td><span class="badge ok">已实现</span></td><td>BBO；订阅时用盘口 best bid/ask 补快照</td></tr>
-          <tr><td>WS market.depth.snapshot / depth.delta</td><td><span class="badge warn">部分</span></td><td>只有 market.depth（全量），无 delta</td></tr>
+          <tr><td>WS market.depth.snapshot / depth.delta</td><td><span class="badge ok">已实现</span></td><td>market.depth 全量 + market.depth.delta 增量（qty=0 删除）</td></tr>
           <tr><td>WS market.trade</td><td><span class="badge ok">已实现</span></td><td>含 .snapshot</td></tr>
           <tr><td>WS order.accepted / rejected / filled / cancelled</td><td><span class="badge ok">已实现</span></td><td>order.status 主题；order.exec 保留兼容</td></tr>
           <tr><td>WS risk.blocked</td><td><span class="badge ok">已实现</span></td><td>另有 risk.snapshot / risk.event</td></tr>
@@ -746,7 +746,7 @@
       <div class="card"><h3>6. 历史盘口</h3><p class="muted">ClickHouse 回放只有逐笔，做市策略缺少真实盘口历史。</p></div>
       <div class="card"><h3>7. 成交记录查询 <span class="badge ok">已补齐</span></h3><p class="muted">GET /api/v1/trades，读 Postgres trades；需启用 PG。</p></div>
       <div class="card"><h3>8. 订单列表过滤 <span class="badge ok">已补齐</span></h3><p class="muted">支持 account_id / symbol / status / from / to。</p></div>
-      <div class="card"><h3>9. WS 契约对齐</h3><p class="muted">market.tick / strategy.status / system.metric / order.* 已补齐；剩 depth.delta。</p></div>
+      <div class="card"><h3>9. WS 契约对齐 <span class="badge ok">已完成</span></h3><p class="muted">market.tick / depth.delta / order.* / strategy.status / system.metric 均已实现。</p></div>
       <div class="card"><h3>10. 数据中台</h3><p class="muted">行情逐笔 / 深度快照 / 多周期 K 线已落库；剩回测任务落库与增量盘口。</p></div>
       <div class="card"><h3>11. 实时策略监控</h3><p class="muted">收益/回撤/成交率/撤单率/持仓/敞口，目前只在回测报告里。</p></div>
       <div class="card"><h3>12. 策略沙盒</h3><p class="muted">隔离策略异常对核心链路的影响。</p></div>

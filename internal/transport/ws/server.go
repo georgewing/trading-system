@@ -48,6 +48,7 @@ const (
 	TypeKline          = "market.kline"
 	TypeKlineSnapshot  = "market.kline.snapshot"
 	TypeTick           = "market.tick"
+	TypeDepthDelta     = "market.depth.delta"
 	TypeOrder          = "order.exec"
 	TypeOrderAccepted  = "order.accepted"
 	TypeOrderRejected  = "order.rejected"
@@ -205,14 +206,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	c := &client{
-		cfg:     s.cfg,
-		met:     s.met,
-		conn:    conn,
-		topics:  make(map[string]struct{}, 8),
-		ctl:     make(chan controlMsg, s.cfg.ControlBuffer),
-		risk:    s.risk,
-		system:  s.system,
-		clients: &s.clients,
+		cfg:       s.cfg,
+		met:       s.met,
+		conn:      conn,
+		topics:    make(map[string]struct{}, 8),
+		ctl:       make(chan controlMsg, s.cfg.ControlBuffer),
+		risk:      s.risk,
+		system:    s.system,
+		lastDepth: make(map[string]domain.Depth, 4),
+		clients:   &s.clients,
 	}
 
 	s.clients.Add(1)
@@ -341,6 +343,9 @@ type client struct {
 	ctl    chan controlMsg
 	risk   RiskFeed
 	system SystemFeed
+	// lastDepth keeps the previous book per symbol so a depth.delta subscriber
+	// can be sent only what changed.
+	lastDepth map[string]domain.Depth
 	// clients is shared with the server so system.metric can report how many
 	// terminals are connected.
 	clients *atomic.Int64
@@ -389,7 +394,7 @@ func (c *client) writeLoop(
 		PricePrecision:    c.cfg.PricePrecision,
 		QuantityPrecision: c.cfg.QuantityPrecision,
 		Topics: []string{
-			"depth:<symbol>", "tick:<symbol>", "trade:<symbol>", "kline:<symbol>:<interval>",
+			"depth:<symbol>", "depth.delta:<symbol>", "tick:<symbol>", "trade:<symbol>", "kline:<symbol>:<interval>",
 			topicOrder, topicOrderStatus, topicRisk, topicStrategy, topicSystem,
 		},
 	}, TypeHello, c.cfg.Symbol); err != nil {
@@ -411,6 +416,15 @@ func (c *client) writeLoop(
 		case ev, ok := <-marketCh:
 			if !ok {
 				marketCh = nil
+				continue
+			}
+			if ev.Kind == domain.KindDepth {
+				wantFull := c.wants("depth:" + ev.Symbol)
+				wantDelta := c.wants("depth.delta:" + ev.Symbol)
+				if !wantFull && !wantDelta {
+					continue
+				}
+				c.sendDepth(ev, wantFull, wantDelta)
 				continue
 			}
 			if !c.wants(ev.Topic()) {
@@ -548,6 +562,18 @@ func (c *client) sendSnapshot(snap domain.Snapshotter, topic string) {
 			c.send(c.depthDTO(d, parts[1]), TypeDepth, parts[1])
 		}
 
+	case "depth.delta":
+		// A delta subscriber bootstraps from a full-book delta, then receives
+		// only changes.
+		if len(parts) != 2 {
+			return
+		}
+		if d, ok := snap.Depth(parts[1]); ok {
+			c.lastDepth[parts[1]] = d
+			bids, asks := depthDelta(domain.Depth{}, d)
+			c.send(c.depthDeltaDTO(d, bids, asks, parts[1]), TypeDepthDelta, parts[1])
+		}
+
 	case "trade":
 		if len(parts) != 2 {
 			return
@@ -610,6 +636,43 @@ func (c *client) sendMarketEvent(ev domain.Event) {
 			c.send(c.klineDTO(*ev.Kline, ev.Symbol), TypeKline, ev.Symbol)
 		}
 	}
+}
+
+// sendDepth renders a depth event as a full snapshot, a delta, or both,
+// depending on what the client subscribed to.
+func (c *client) sendDepth(ev domain.Event, wantFull, wantDelta bool) {
+	if ev.Depth == nil {
+		return
+	}
+	if wantFull {
+		c.send(c.depthDTO(*ev.Depth, ev.Symbol), TypeDepth, ev.Symbol)
+	}
+	if wantDelta {
+		prev := c.lastDepth[ev.Symbol]
+		bids, asks := depthDelta(prev, *ev.Depth)
+		if len(bids) > 0 || len(asks) > 0 {
+			c.send(c.depthDeltaDTO(*ev.Depth, bids, asks, ev.Symbol), TypeDepthDelta, ev.Symbol)
+		}
+		c.lastDepth[ev.Symbol] = *ev.Depth
+	}
+}
+
+func (c *client) depthDeltaDTO(d domain.Depth, bids, asks []domain.Level, symbol string) depthDeltaDTO {
+	return depthDeltaDTO{
+		Symbol:       symbol,
+		LastUpdateID: d.UpdateID,
+		Bids:         c.levelsWire(bids),
+		Asks:         c.levelsWire(asks),
+		Ts:           time.Now().UnixMilli(),
+	}
+}
+
+func (c *client) levelsWire(levels []domain.Level) [][2]string {
+	out := make([][2]string, 0, len(levels))
+	for _, lv := range levels {
+		out = append(out, wire.Level(lv.Price, lv.Qty, c.cfg.PricePrecision, c.cfg.QuantityPrecision))
+	}
+	return out
 }
 
 func (c *client) depthDTO(d domain.Depth, symbol string) depthDTO {

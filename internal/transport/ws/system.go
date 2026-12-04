@@ -6,8 +6,10 @@ package ws
 // The payload builders are pure so they can be tested without a connection.
 
 import (
+	"sort"
 	"strings"
 
+	"trading-system/internal/hft/domain"
 	"trading-system/internal/hft/risk"
 )
 
@@ -27,6 +29,52 @@ type SystemMetric struct {
 // "system" topic produces no data.
 type SystemFeed interface {
 	Snapshot() SystemMetric
+}
+
+// depthDeltaDTO carries incremental book updates. Each level sets the price to
+// the given quantity; a quantity of zero removes the level.
+type depthDeltaDTO struct {
+	Symbol       string      `json:"symbol"`
+	LastUpdateID uint64      `json:"last_update_id"`
+	Bids         [][2]string `json:"bids"`
+	Asks         [][2]string `json:"asks"`
+	Ts           int64       `json:"ts"`
+}
+
+// depthDelta returns the changed levels for both sides of the book.
+func depthDelta(prev, next domain.Depth) (bids, asks []domain.Level) {
+	return diffSide(prev.Bids, next.Bids), diffSide(prev.Asks, next.Asks)
+}
+
+// diffSide returns the levels that changed from prev to next. Unchanged levels
+// are omitted; levels present in prev but absent from next are emitted with
+// quantity 0 so the client can delete them.
+func diffSide(prev, next []domain.Level) []domain.Level {
+	prevQty := make(map[int64]int64, len(prev))
+	for _, lv := range prev {
+		prevQty[lv.Price] = lv.Qty
+	}
+
+	out := make([]domain.Level, 0, len(next))
+	for _, lv := range next {
+		if q, ok := prevQty[lv.Price]; ok && q == lv.Qty {
+			delete(prevQty, lv.Price)
+			continue
+		}
+		delete(prevQty, lv.Price)
+		out = append(out, lv)
+	}
+
+	// Remaining prices exist only in prev. Sort for a deterministic payload.
+	removed := make([]int64, 0, len(prevQty))
+	for price := range prevQty {
+		removed = append(removed, price)
+	}
+	sort.Slice(removed, func(i, j int) bool { return removed[i] < removed[j] })
+	for _, price := range removed {
+		out = append(out, domain.Level{Price: price, Qty: 0})
+	}
+	return out
 }
 
 // tickDTO is the best-bid-offer wire form. Prices and quantities are decimal

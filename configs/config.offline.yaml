@@ -61,6 +61,15 @@ risk:
   window_seconds: 0
   max_position: 0
 
+  # Leverage is exposure/equity in bps (10000 = 1x). initial_equity is in
+  # notional units (price ticks * quantity lots), the same unit the position
+  # ledger uses, which is why the numbers are large.
+  max_leverage_bps: 100000         # 10x
+  initial_equity: 9000000000000000000
+
+  # Reject an order larger than this share of the opposing top-20 depth.
+  max_impact_bps: 800              # 8%
+
   intraday:
     max_cancel_ratio_bps: 0
     cancel_window_seconds: 0
