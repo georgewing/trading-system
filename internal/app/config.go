@@ -34,10 +34,12 @@ type MatcherConfig struct {
 // MarketConfig configures the external real-time market-data feed that backs
 // the trading terminal. The feed is read-only and never touches matching.
 type MarketConfig struct {
-	Enabled  bool   `yaml:"enabled"`
-	Provider string `yaml:"provider"` // only "binance" is supported today
-	WSURL    string `yaml:"ws_url"`   // e.g. wss://stream.binance.com:9443
-	Symbol   string `yaml:"symbol"`   // empty falls back to matcher.symbol
+	Enabled bool `yaml:"enabled"`
+	// Provider selects the market-data source: "binance" (default) or
+	// "synthetic", a local random-walk feed for offline demos.
+	Provider string `yaml:"provider"`
+	WSURL    string `yaml:"ws_url"` // e.g. wss://stream.binance.com:9443
+	Symbol   string `yaml:"symbol"` // empty falls back to matcher.symbol
 
 	DepthLevels   int    `yaml:"depth_levels"`   // 5, 10 or 20
 	DepthSpeed    string `yaml:"depth_speed"`    // 100ms or 1000ms
@@ -48,6 +50,11 @@ type MarketConfig struct {
 
 	StoreTradeCap int `yaml:"store_trade_cap"`
 	StoreKlineCap int `yaml:"store_kline_cap"`
+
+	// Synthetic provider options. Ignored unless Provider is "synthetic".
+	SyntheticStartPrice int64 `yaml:"synthetic_start_price"`
+	SyntheticTickMillis int   `yaml:"synthetic_tick_millis"`
+	SyntheticSeed       int64 `yaml:"synthetic_seed"`
 }
 
 // StorageConfig holds datastore connection strings and toggles. Writers are

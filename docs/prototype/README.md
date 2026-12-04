@@ -29,6 +29,16 @@ cd frontend && npm run dev
 - 行情：Binance 公共流，无需 API key
 - 撮合：内部 paper venue
 
+### 离线演示（无外网 / 交易所不可达）
+
+行情源可切换为本地合成行情（随机游走），用于沙箱、CI 或交易所被地区限制时验证终端：
+
+```sh
+SNOWFLAKE_WORKER_ID=1 go run ./cmd/hft-server -config ./configs/config.offline.yaml
+```
+
+合成源只产生 K 线 / 盘口 / 逐笔 / BBO，不模拟真实成交对手盘；**不要**用于除本地 UI 验证以外的场景。
+
 演示账号约定（见 `configs/config.demo.yaml`）：
 
 | 账户 | 用途 |

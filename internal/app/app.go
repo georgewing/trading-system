@@ -17,6 +17,7 @@ import (
 	"trading-system/internal/execution"
 	binanceexec "trading-system/internal/gateway/binance/execution"
 	binance "trading-system/internal/gateway/binance/market"
+	"trading-system/internal/gateway/synthetic"
 	"trading-system/internal/hft/domain"
 	"trading-system/internal/hft/engine"
 	"trading-system/internal/hft/infra/memstore"
@@ -514,7 +515,14 @@ type marketPlane struct {
 	fanout  *domain.MemFanout
 	cache   *memstore.Market
 	symbols []string
-	source  *binance.Source
+	source  marketSource
+}
+
+// marketSource is the market-data port the plane runs. Both the Binance source
+// and the offline synthetic source satisfy it.
+type marketSource interface {
+	Run(ctx context.Context, symbols []string, emit domain.Emitter) error
+	Reconnects() uint64
 }
 
 func (p *marketPlane) stream() domain.Fanout {
@@ -542,42 +550,13 @@ func newMarketPlane(cfg *Config, priceScale, qtyScale int64) (*marketPlane, erro
 	if provider == "" {
 		provider = "binance"
 	}
-	if provider != "binance" {
-		return nil, fmt.Errorf("unsupported market provider %q", provider)
-	}
 
 	symbol := cfg.Market.Symbol
 	if symbol == "" {
 		symbol = cfg.Matcher.Symbol
 	}
 
-	dialer, err := binance.NewWebsocketDialer(binance.StreamConfig{
-		BaseURL:       cfg.Market.WSURL,
-		DepthLevels:   cfg.Market.DepthLevels,
-		DepthSpeed:    cfg.Market.DepthSpeed,
-		KlineInterval: cfg.Market.KlineInterval,
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	backoff := binance.Backoff{Base: time.Second, Max: 30 * time.Second}
-	if cfg.Market.ReconnectMinSeconds > 0 {
-		backoff.Base = time.Duration(cfg.Market.ReconnectMinSeconds) * time.Second
-	}
-	if cfg.Market.ReconnectMaxSeconds > 0 {
-		backoff.Max = time.Duration(cfg.Market.ReconnectMaxSeconds) * time.Second
-	}
-
-	source, err := binance.NewSource(binance.SourceConfig{
-		Decoder: binance.Decoder{
-			PriceScale: priceScale,
-			QtyScale:   qtyScale,
-			Symbol:     symbol,
-		},
-		Dial:    dialer,
-		Backoff: backoff,
-	})
+	source, err := newMarketSource(cfg, provider, symbol, priceScale, qtyScale)
 	if err != nil {
 		return nil, err
 	}
@@ -591,6 +570,54 @@ func newMarketPlane(cfg *Config, priceScale, qtyScale int64) (*marketPlane, erro
 		symbols: []string{symbol},
 		source:  source,
 	}, nil
+}
+
+// newMarketSource builds the configured market-data source. "synthetic" is an
+// offline demo feed; it is never the default.
+func newMarketSource(cfg *Config, provider, symbol string, priceScale, qtyScale int64) (marketSource, error) {
+	switch provider {
+	case "synthetic":
+		return synthetic.New(synthetic.Config{
+			Symbol:      symbol,
+			Interval:    cfg.Market.KlineInterval,
+			StartPrice:  cfg.Market.SyntheticStartPrice,
+			TickMillis:  cfg.Market.SyntheticTickMillis,
+			DepthLevels: cfg.Market.DepthLevels,
+			Seed:        cfg.Market.SyntheticSeed,
+		})
+
+	case "binance":
+		dialer, err := binance.NewWebsocketDialer(binance.StreamConfig{
+			BaseURL:       cfg.Market.WSURL,
+			DepthLevels:   cfg.Market.DepthLevels,
+			DepthSpeed:    cfg.Market.DepthSpeed,
+			KlineInterval: cfg.Market.KlineInterval,
+		})
+		if err != nil {
+			return nil, err
+		}
+
+		backoff := binance.Backoff{Base: time.Second, Max: 30 * time.Second}
+		if cfg.Market.ReconnectMinSeconds > 0 {
+			backoff.Base = time.Duration(cfg.Market.ReconnectMinSeconds) * time.Second
+		}
+		if cfg.Market.ReconnectMaxSeconds > 0 {
+			backoff.Max = time.Duration(cfg.Market.ReconnectMaxSeconds) * time.Second
+		}
+
+		return binance.NewSource(binance.SourceConfig{
+			Decoder: binance.Decoder{
+				PriceScale: priceScale,
+				QtyScale:   qtyScale,
+				Symbol:     symbol,
+			},
+			Dial:    dialer,
+			Backoff: backoff,
+		})
+
+	default:
+		return nil, fmt.Errorf("unsupported market provider %q", provider)
+	}
 }
 
 // reportFeedCounters mirrors the source's internal counters into Prometheus.

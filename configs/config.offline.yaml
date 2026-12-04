@@ -1,0 +1,90 @@
+# Offline demo configuration.
+#
+# Same as config.demo.yaml, but the market feed is a local synthetic random walk
+# instead of Binance. Use it when the machine cannot reach an exchange (CI,
+# sandboxes, blocked regions): the terminal, the paper venue and the risk
+# reference price all get data, so the chart, book and tape animate.
+#
+# This is a demo feed, never a venue simulation. Do not use it for anything but
+# local UI work.
+#
+# Run:
+#   SNOWFLAKE_WORKER_ID=1 go run ./cmd/hft-server -config ./configs/config.offline.yaml
+
+server:
+  api_addr: ":8090"
+  metrics_addr: ":9090"
+
+matcher:
+  symbol: "BTCUSDT"
+  price_precision: 8
+  quantity_precision: 8
+
+market:
+  enabled: true
+  provider: "synthetic"
+  ws_url: ""                 # unused for the synthetic provider
+  symbol: "BTCUSDT"
+  depth_levels: 20
+  depth_speed: "100ms"
+  kline_interval: "1m"
+  reconnect_min_seconds: 1
+  reconnect_max_seconds: 30
+  store_trade_cap: 200
+  store_kline_cap: 1000
+
+  # 62975.48 in ticks at price_precision 8.
+  synthetic_start_price: 6297548000000
+  synthetic_tick_millis: 200
+  synthetic_seed: 42
+
+pipeline:
+  inbound_capacity: 1048576
+  outbound_capacity: 1048576
+
+routing:
+  default_venue: "paper"
+  symbol_venues: {}
+
+risk:
+  enabled: true
+  symbol_whitelist: ["BTCUSDT"]
+  max_order_qty: 0
+  max_notional: 0
+  price_band_bps: 500
+  max_orders_per_window: 0
+  window_seconds: 0
+  max_position: 0
+
+  intraday:
+    max_cancel_ratio_bps: 0
+    cancel_window_seconds: 0
+    min_cancel_samples: 5
+    max_open_orders: 8
+    max_daily_loss: 0
+    max_drawdown_bps: 0
+    cooldown_seconds: 0
+    resume_auto: false
+
+strategy:
+  enabled: true
+  name: "market_maker"
+  account_id: 9
+  symbol: ""
+  timer_seconds: 5
+  submit_timeout_millis: 2000
+  max_order_rate: 10
+  max_open_orders: 2
+  max_panics: 3
+  params:
+    half_spread_bps: "5"
+    order_qty: "100000"
+    inventory_limit: "1000000"
+    min_requote_bps: "1"
+
+storage:
+  postgres_enabled: false
+  postgres_dsn: ""
+
+websocket:
+  buffer_size: 1024
