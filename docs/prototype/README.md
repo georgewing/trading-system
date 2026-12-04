@@ -39,6 +39,8 @@ SNOWFLAKE_WORKER_ID=1 go run ./cmd/hft-server -config ./configs/config.offline.y
 
 合成源只产生 K 线 / 盘口 / 逐笔 / BBO，不模拟真实成交对手盘；**不要**用于除本地 UI 验证以外的场景。
 
+该配置同时设置了 `market.allow_memory_history: true`：没有 ClickHouse 时，K 线历史区间的数据从内存缓冲区读取（受 `store_kline_cap` 限制、重启即失），`GET /api/v1/meta` 会返回 `history_source: "memory"`，终端会标注 `history: memory`。
+
 演示账号约定（见 `configs/config.demo.yaml`）：
 
 | 账户 | 用途 |

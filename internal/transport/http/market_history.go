@@ -1,10 +1,10 @@
 package http
 
-// Historical candle endpoint backed by durable storage (ClickHouse).
-//
-// It never falls back to the in-memory snapshot: a client that asked for
-// history must get either stored candles or an explicit 503, otherwise a
-// short live buffer would look like complete history.
+// Historical candle endpoint. Candles come from durable storage (ClickHouse) by
+// default; an explicit opt-in (market.allow_memory_history) swaps in the bounded
+// in-memory snapshot for local demos, and /api/v1/meta reports which source is
+// active so the UI can label it. Without either, the endpoint answers 503 so a
+// short live buffer is never mistaken for complete history.
 
 import (
 	"context"

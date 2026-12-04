@@ -38,6 +38,11 @@ market:
   synthetic_tick_millis: 200
   synthetic_seed: 42
 
+  # Kline history normally needs ClickHouse. For an offline demo, allow the
+  # terminal's range controls to read the bounded in-memory buffer instead
+  # (volatile: lost on restart, capped by store_kline_cap).
+  allow_memory_history: true
+
 pipeline:
   inbound_capacity: 1048576
   outbound_capacity: 1048576

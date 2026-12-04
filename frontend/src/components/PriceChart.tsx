@@ -228,9 +228,17 @@ export function PriceChart() {
           {historyDisabled && !error && (
             <span
               className="muted"
-              title="K-line history is served from ClickHouse; enable storage.clickhouse_enabled to browse ranges."
+              title="K-line history needs ClickHouse; set storage.clickhouse_enabled or market.allow_memory_history."
             >
               history off
+            </span>
+          )}
+          {!historyDisabled && meta.historySource === 'memory' && (
+            <span
+              className="muted"
+              title="Range data comes from the in-memory buffer: volatile and lost on restart."
+            >
+              history: memory
             </span>
           )}
           {loading && <span className="muted">loading…</span>}

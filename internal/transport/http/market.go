@@ -38,13 +38,15 @@ type MetaResponse struct {
 	Symbol            string `json:"symbol"`
 	PricePrecision    int    `json:"price_precision"`
 	QuantityPrecision int    `json:"quantity_precision"`
-	// HistoryEnabled reports whether durable kline history is queryable
-	// (ClickHouse). The terminal hides the range controls when it is false.
-	HistoryEnabled bool `json:"history_enabled"`
+	// HistoryEnabled reports whether durable kline history is queryable and
+	// HistorySource says where it comes from: "clickhouse", "memory" (volatile
+	// demo fallback) or "" when disabled.
+	HistoryEnabled bool   `json:"history_enabled"`
+	HistorySource  string `json:"history_source,omitempty"`
 }
 
 // MakeMetaEndpoint serves GET /api/v1/meta.
-func MakeMetaEndpoint(symbol string, pricePrecision, quantityPrecision int, historyEnabled bool) http.Handler {
+func MakeMetaEndpoint(symbol string, pricePrecision, quantityPrecision int, historyEnabled bool, historySource string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			writeError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -55,6 +57,7 @@ func MakeMetaEndpoint(symbol string, pricePrecision, quantityPrecision int, hist
 			PricePrecision:    pricePrecision,
 			QuantityPrecision: quantityPrecision,
 			HistoryEnabled:    historyEnabled,
+			HistorySource:     historySource,
 		})
 	})
 }

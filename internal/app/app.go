@@ -150,9 +150,10 @@ func Run(ctx context.Context, cfg *Config) error {
 		return err
 	}
 
-	// The history route is always registered. Without ClickHouse it answers
-	// 503 instead of serving the short in-memory buffer as if it were history.
+	// The history route is always registered. Without a durable store it answers
+	// 503 unless the in-memory demo fallback is explicitly enabled.
 	var klineHistory tradinghttp.KlineHistoryReader
+	historySource := ""
 	if cfg.Storage.ClickHouseEnabled {
 		chReader, err := newCHKlineReader(cfg)
 		if err != nil {
@@ -162,6 +163,14 @@ func Run(ctx context.Context, cfg *Config) error {
 			return fmt.Errorf("clickhouse kline reader: %w", err)
 		}
 		klineHistory = chReader
+		historySource = "clickhouse"
+	}
+	if klineHistory == nil && cfg.Market.AllowMemoryHistory {
+		if snap := plane.snapshotter(); snap != nil {
+			klineHistory = memKlineHistory{snap: snap}
+			historySource = "memory"
+			log.Printf("kline history: in-memory fallback enabled (volatile, capped at store_kline_cap)")
+		}
 	}
 
 	// The position ledger exists even when risk checks are disabled, so the
@@ -397,7 +406,7 @@ func Run(ctx context.Context, cfg *Config) error {
 	))
 	apiMux.Handle("/api/v1/meta", tradinghttp.MakeMetaEndpoint(
 		cfg.Matcher.Symbol, cfg.Matcher.PricePrecision, cfg.Matcher.QuantityPrecision,
-		klineHistory != nil,
+		klineHistory != nil, historySource,
 	))
 	apiMux.Handle("/api/v1/positions", tradinghttp.MakePositionsEndpoint(
 		positions, cfg.Risk.Enabled, cfg.Matcher.PricePrecision, cfg.Matcher.QuantityPrecision,

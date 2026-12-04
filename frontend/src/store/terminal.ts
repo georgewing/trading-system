@@ -24,8 +24,10 @@ export interface MetaState {
   pricePrecision: number
   quantityPrecision: number
   ready: boolean
-  /** False when the backend has no durable kline history (ClickHouse). */
+  /** False when the backend has no kline history at all. */
   historyEnabled: boolean
+  /** "clickhouse" or "memory" (volatile demo fallback). */
+  historySource: string
   topics: string[]
 }
 
@@ -45,6 +47,7 @@ export const metaStore = createStore<MetaState>({
   quantityPrecision: 8,
   ready: false,
   historyEnabled: false,
+  historySource: '',
   topics: [],
 })
 

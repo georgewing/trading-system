@@ -14,6 +14,8 @@ export interface MetaResponse {
   quantity_precision: number
   /** Whether durable kline history (ClickHouse) is queryable. */
   history_enabled: boolean
+  /** "clickhouse", "memory" (volatile demo fallback), or absent. */
+  history_source?: string
 }
 
 export interface PositionRow {

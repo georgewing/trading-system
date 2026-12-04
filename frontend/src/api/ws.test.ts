@@ -172,6 +172,7 @@ beforeEach(() => {
     quantityPrecision: 8,
     ready: false,
     historyEnabled: false,
+    historySource: '',
     topics: [],
   })
   depthStore.set(null)

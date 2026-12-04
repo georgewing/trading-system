@@ -55,6 +55,11 @@ type MarketConfig struct {
 	SyntheticStartPrice int64 `yaml:"synthetic_start_price"`
 	SyntheticTickMillis int   `yaml:"synthetic_tick_millis"`
 	SyntheticSeed       int64 `yaml:"synthetic_seed"`
+
+	// AllowMemoryHistory lets kline history fall back to the bounded in-memory
+	// snapshot when no durable store is configured. Local demos only: the
+	// buffer is volatile and lost on restart.
+	AllowMemoryHistory bool `yaml:"allow_memory_history"`
 }
 
 // StorageConfig holds datastore connection strings and toggles. Writers are
