@@ -142,7 +142,7 @@ func Run(ctx context.Context, cfg *Config) error {
 	bus.SetMetrics(metrics)
 	bus.SetVenueResolver(router)
 
-	extraSinks, pgWriter, err := newPersistenceSinks(ctx, cfg)
+	extraSinks, pgWriter, chWriter, err := newPersistenceSinks(ctx, cfg)
 	if err != nil {
 		_ = apiLn.Close()
 		_ = metricsLn.Close()
@@ -258,6 +258,14 @@ func Run(ctx context.Context, cfg *Config) error {
 	}
 
 	if plane.source != nil {
+		if chWriter != nil {
+			if stop, err := startMarketSink(pipelineCtx, plane.fanout, chWriter, metrics); err != nil {
+				log.Printf("market store disabled: %v", err)
+			} else {
+				defer stop()
+			}
+		}
+
 		emit := func(ev domain.Event) {
 			plane.cache.Apply(ev)
 			plane.fanout.Publish(ev)

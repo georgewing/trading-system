@@ -492,10 +492,11 @@
       <table>
         <thead><tr><th>数据域</th><th>存储 / 表</th><th>周期</th><th>状态</th></tr></thead>
         <tbody>
-          <tr><td>逐笔成交</td><td>ClickHouse market.trade_ticks</td><td>tick</td><td><span class="badge ok">已实现</span></td></tr>
-          <tr><td>K 线聚合</td><td>ClickHouse market.kline_1m_agg</td><td>1m</td><td><span class="badge ok">已实现</span></td></tr>
-          <tr><td>K 线多周期</td><td>—</td><td>1s / 5m / 1h</td><td><span class="badge todo">待补</span></td></tr>
-          <tr><td>深度快照 / 增量盘口</td><td>—</td><td>—</td><td><span class="badge todo">待补</span></td></tr>
+          <tr><td>行情逐笔成交</td><td>ClickHouse market.market_trades</td><td>tick</td><td><span class="badge ok">已实现</span></td></tr>
+          <tr><td>撮合成交（本系统）</td><td>ClickHouse market.trade_ticks</td><td>tick</td><td><span class="badge ok">已实现</span></td></tr>
+          <tr><td>K 线聚合</td><td>ClickHouse mkt_kline_1s / 1m / 5m / 1h</td><td>1s–1h</td><td><span class="badge ok">已实现</span></td></tr>
+          <tr><td>深度快照</td><td>ClickHouse market.depth_snapshots</td><td>快照</td><td><span class="badge ok">已实现</span></td></tr>
+          <tr><td>增量盘口</td><td>—</td><td>delta</td><td><span class="badge todo">待补</span></td></tr>
           <tr><td>订单 / 成交 / 执行回报</td><td>Postgres orders / trades / execution_reports</td><td>—</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>风控事件 / 持仓快照</td><td>Postgres risk_events / positions</td><td>—</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>回测任务 / 结果</td><td>—</td><td>—</td><td><span class="badge todo">待补</span></td></tr>
@@ -545,7 +546,7 @@
           <tr><td>低延迟 Go 执行网关</td><td><span class="badge warn">部分</span></td><td>pipeline + risk + routing + PaperVenue + Binance venue（默认关闭）+ Prometheus</td><td>延迟基线与压测未建立</td></tr>
           <tr><td>实时行情网关</td><td><span class="badge warn">部分</span></td><td>Binance WS → 标准化 → /ws（depth / trade / kline）</td><td>无 tick 主题、depth 无增量</td></tr>
           <tr><td>Web 交易终端</td><td><span class="badge warn">部分</span></td><td>K 线 / 盘口 / 逐笔 / 订单 / 账户 / 持仓 / 风控</td><td>分时、Canvas、实时策略监控</td></tr>
-          <tr><td>金融数据中台</td><td><span class="badge todo">未启动</span></td><td>ClickHouse：trade_ticks + kline_1m_agg</td><td>深度快照、多周期、回测任务、秒级聚合</td></tr>
+          <tr><td>金融数据中台</td><td><span class="badge warn">部分</span></td><td>ClickHouse：market_trades / depth_snapshots / mkt_kline_{1s,1m,5m,1h}</td><td>回测任务落库、增量盘口</td></tr>
           <tr><td>策略回测框架</td><td><span class="badge warn">部分</span></td><td>cmd/backtest + market_maker / stat_arb + 绩效报告</td><td>Web 触发与任务管理</td></tr>
           <tr><td>事前 / 事中风控</td><td><span class="badge warn">部分</span></td><td>见风控中心「风控矩阵」</td><td>杠杆、成交异常、盘口冲击、降频</td></tr>
         </tbody>
@@ -604,12 +605,12 @@
         <thead><tr><th>要求</th><th>状态</th><th>现状 / 缺口</th></tr></thead>
         <tbody>
           <tr><td>ClickHouse / TimescaleDB</td><td><span class="badge warn">部分</span></td><td>仅 ClickHouse</td></tr>
-          <tr><td>Tick / 逐笔 / 深度快照 / 增量盘口</td><td><span class="badge warn">部分</span></td><td>逐笔已落（market.trade_ticks）；深度未落</td></tr>
-          <tr><td>K 线 1s / 1m / 5m / 1h</td><td><span class="badge warn">部分</span></td><td>仅 1m（market.kline_1m_agg）</td></tr>
+          <tr><td>Tick / 逐笔 / 深度快照 / 增量盘口</td><td><span class="badge warn">部分</span></td><td>逐笔与深度快照已落（market_trades / depth_snapshots）；增量盘口未落</td></tr>
+          <tr><td>K 线 1s / 1m / 5m / 1h</td><td><span class="badge ok">已实现</span></td><td>mkt_kline_{1s,1m,5m,1h} 视图</td></tr>
           <tr><td>订单 / 成交 / 执行回报 / 撤单</td><td><span class="badge warn">部分</span></td><td>PG 有 orders / trades / execution_reports / exec_events；无撤单表</td></tr>
           <tr><td>策略信号 / 风控事件 / 账户 / 持仓快照</td><td><span class="badge warn">部分</span></td><td>risk_events / positions 已落；无策略信号</td></tr>
           <tr><td>回测任务 / 参数 / 结果</td><td><span class="badge todo">未启动</span></td><td>报告仅落本地文件</td></tr>
-          <tr><td>秒级聚合 / 统一数据服务</td><td><span class="badge warn">部分</span></td><td>仅 1m 聚合视图</td></tr>
+          <tr><td>秒级聚合 / 统一数据服务</td><td><span class="badge ok">已实现</span></td><td>1s / 1m / 5m / 1h 聚合视图</td></tr>
         </tbody>
       </table>
     </section>
@@ -746,7 +747,7 @@
       <div class="card"><h3>7. 成交记录查询 <span class="badge ok">已补齐</span></h3><p class="muted">GET /api/v1/trades，读 Postgres trades；需启用 PG。</p></div>
       <div class="card"><h3>8. 订单列表过滤 <span class="badge ok">已补齐</span></h3><p class="muted">支持 account_id / symbol / status / from / to。</p></div>
       <div class="card"><h3>9. WS 契约对齐</h3><p class="muted">market.tick / strategy.status / system.metric 已补齐；剩 depth.delta 与 order.* 拆分。</p></div>
-      <div class="card"><h3>10. 数据中台</h3><p class="muted">深度快照、多周期 K 线、回测任务落库、秒级聚合查询。</p></div>
+      <div class="card"><h3>10. 数据中台</h3><p class="muted">行情逐笔 / 深度快照 / 多周期 K 线已落库；剩回测任务落库与增量盘口。</p></div>
       <div class="card"><h3>11. 实时策略监控</h3><p class="muted">收益/回撤/成交率/撤单率/持仓/敞口，目前只在回测报告里。</p></div>
       <div class="card"><h3>12. 策略沙盒</h3><p class="muted">隔离策略异常对核心链路的影响。</p></div>
       <div class="card"><h3>13. 部署与验收</h3><p class="muted">灰度发布、审计、压测基线与故障演练。</p></div>

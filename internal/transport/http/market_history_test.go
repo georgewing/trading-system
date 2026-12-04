@@ -201,7 +201,7 @@ func TestKlineHistoryBadRequest(t *testing.T) {
 		{"invalid from", "/api/v1/market/kline/history?from=abc", "invalid from"},
 		{"negative to", "/api/v1/market/kline/history?to=-5", "invalid to"},
 		{"from after to", "/api/v1/market/kline/history?from=2000&to=1000", "from is after to"},
-		{"unsupported interval", "/api/v1/market/kline/history?interval=5m", "only supports interval=1m"},
+		{"unsupported interval", "/api/v1/market/kline/history?interval=2m", "supports interval=1s|1m|5m|1h"},
 	}
 
 	for _, tc := range cases {
@@ -223,6 +223,60 @@ func TestKlineHistoryBadRequest(t *testing.T) {
 				t.Errorf("reader calls = %d, want 0 for a rejected request", fake.calls)
 			}
 		})
+	}
+}
+
+func TestKlineHistoryIntervalRequiresExtendedReader(t *testing.T) {
+	fake := &fakeKlineHistory{}
+	rec := serveHistory(t, MakeKlineHistoryEndpoint(fake, "BTCUSDT", 8, 8),
+		"/api/v1/market/kline/history?interval=5m")
+
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503 for a reader without interval support: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// fakeIntervalHistory implements the optional interval-aware port.
+type fakeIntervalHistory struct {
+	fakeKlineHistory
+	interval string
+}
+
+func (f *fakeIntervalHistory) QueryKlinesInterval(_ context.Context, _ string, interval string, _, _ int64, _ int) ([]domain.Kline, error) {
+	f.calls++
+	f.interval = interval
+	return f.klines, f.err
+}
+
+func TestKlineHistoryIntervalDispatch(t *testing.T) {
+	fake := &fakeIntervalHistory{fakeKlineHistory: fakeKlineHistory{klines: []domain.Kline{{
+		Interval: "5m",
+		OpenTime: 1700000000000,
+		Open:     100,
+		High:     110,
+		Low:      90,
+		Close:    105,
+		Volume:   7,
+		Closed:   true,
+	}}}}
+
+	rec := serveHistory(t, MakeKlineHistoryEndpoint(fake, "BTCUSDT", 8, 8),
+		"/api/v1/market/kline/history?interval=5m")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if fake.interval != "5m" {
+		t.Fatalf("interval passed = %q, want 5m", fake.interval)
+	}
+
+	var body struct {
+		Interval string `json:"interval"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.Interval != "5m" {
+		t.Fatalf("response interval = %q, want 5m", body.Interval)
 	}
 }
 

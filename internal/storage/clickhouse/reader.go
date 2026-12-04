@@ -40,6 +40,31 @@ const (
 // klineBucketMillis is the width of one KlineInterval bucket.
 const klineBucketMillis = int64(time.Minute / time.Millisecond)
 
+// klineOtherIntervals maps non-default intervals to their market-data views and
+// bucket widths. The default 1m window keeps using the configured view so
+// existing deployments do not change behaviour.
+var klineOtherIntervals = map[string]struct {
+	view   string
+	millis int64
+}{
+	"1s": {"mkt_kline_1s", 1000},
+	"5m": {"mkt_kline_5m", 300_000},
+	"1h": {"mkt_kline_1h", 3_600_000},
+}
+
+// resolveKlineInterval maps an interval name to its view and bucket width.
+func (r *Reader) resolveKlineInterval(interval string) (view string, bucketMillis int64, name string, err error) {
+	switch strings.TrimSpace(interval) {
+	case "", KlineInterval:
+		return r.view, klineBucketMillis, KlineInterval, nil
+	}
+	spec, ok := klineOtherIntervals[strings.TrimSpace(interval)]
+	if !ok {
+		return "", 0, "", fmt.Errorf("clickhouse: unsupported kline interval %q", interval)
+	}
+	return spec.view, spec.millis, strings.TrimSpace(interval), nil
+}
+
 // ReaderConfig configures a Reader. Zero values fall back to defaults.
 type ReaderConfig struct {
 	// URL is the ClickHouse HTTP endpoint, default DefaultURL.
@@ -129,6 +154,20 @@ func NewReader(cfg ReaderConfig) (*Reader, error) {
 // no float conversion happens. Non-2xx responses and undecodable rows become
 // errors carrying a bounded snippet of the ClickHouse response.
 func (r *Reader) QueryKlines(ctx context.Context, symbol string, fromMillis, toMillis int64, limit int) ([]domain.Kline, error) {
+	return r.QueryKlinesInterval(ctx, symbol, KlineInterval, fromMillis, toMillis, limit)
+}
+
+// QueryKlinesInterval is QueryKlines for an explicit interval. Supported values
+// are 1s, 1m, 5m and 1h.
+func (r *Reader) QueryKlinesInterval(ctx context.Context, symbol, interval string, fromMillis, toMillis int64, limit int) ([]domain.Kline, error) {
+	view, bucketMillis, name, err := r.resolveKlineInterval(interval)
+	if err != nil {
+		return nil, err
+	}
+	return r.queryKlines(ctx, symbol, view, name, bucketMillis, fromMillis, toMillis, limit)
+}
+
+func (r *Reader) queryKlines(ctx context.Context, symbol, view, interval string, bucketMillis, fromMillis, toMillis int64, limit int) ([]domain.Kline, error) {
 	symbol = strings.TrimSpace(symbol)
 	if symbol == "" {
 		return nil, errors.New("clickhouse: query klines: symbol is required")
@@ -146,7 +185,7 @@ func (r *Reader) QueryKlines(ctx context.Context, symbol string, fromMillis, toM
 		limit = MaxKlineLimit
 	}
 
-	statement := buildKlineStatement(r.database, r.view, fromMillis > 0, toMillis > 0)
+	statement := buildKlineStatement(r.database, view, fromMillis > 0, toMillis > 0)
 
 	params := url.Values{}
 	params.Set("query", statement)
@@ -187,7 +226,7 @@ func (r *Reader) QueryKlines(ctx context.Context, symbol string, fromMillis, toM
 		return nil, fmt.Errorf("clickhouse: read klines for %q: response exceeds %d bytes", symbol, maxKlineResponseBytes)
 	}
 
-	klines, err := decodeKlines(data)
+	klines, err := decodeKlines(data, interval, bucketMillis)
 	if err != nil {
 		return nil, fmt.Errorf("clickhouse: decode klines for %q: %w", symbol, err)
 	}
@@ -241,7 +280,7 @@ type klineRow struct {
 
 // decodeKlines parses the response body. An empty body is a valid empty result.
 // now decides whether a bucket is still open; it is captured once per query.
-func decodeKlines(data []byte) ([]domain.Kline, error) {
+func decodeKlines(data []byte, interval string, bucketMillis int64) ([]domain.Kline, error) {
 	now := time.Now()
 	dec := json.NewDecoder(bytes.NewReader(data))
 	klines := make([]domain.Kline, 0, 16)
@@ -256,7 +295,7 @@ func decodeKlines(data []byte) ([]domain.Kline, error) {
 			return nil, fmt.Errorf("row %d: %w: %s", len(klines), err, readSnippet(bytes.NewReader(data)))
 		}
 
-		k, err := row.toKline(now)
+		k, err := row.toKline(now, interval, bucketMillis)
 		if err != nil {
 			return nil, fmt.Errorf("row %d: %w", len(klines), err)
 		}
@@ -264,7 +303,7 @@ func decodeKlines(data []byte) ([]domain.Kline, error) {
 	}
 }
 
-func (row klineRow) toKline(now time.Time) (domain.Kline, error) {
+func (row klineRow) toKline(now time.Time, interval string, bucketMillis int64) (domain.Kline, error) {
 	var k domain.Kline
 	var err error
 
@@ -287,10 +326,10 @@ func (row klineRow) toKline(now time.Time) (domain.Kline, error) {
 		return domain.Kline{}, fmt.Errorf("volume: %w", err)
 	}
 
-	k.Interval = KlineInterval
-	// The view materializes the current minute as soon as the first trade
+	k.Interval = interval
+	// The view materializes the current bucket as soon as the first trade
 	// arrives, so only buckets whose end has passed are final.
-	k.Closed = k.OpenTime+klineBucketMillis <= now.UnixMilli()
+	k.Closed = k.OpenTime+bucketMillis <= now.UnixMilli()
 	return k, nil
 }
 

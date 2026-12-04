@@ -16,13 +16,24 @@ import (
 	"trading-system/internal/hft/domain"
 )
 
-// historyKlineInterval is the only interval the kline_1m view can answer.
+// historyKlineInterval is the default interval.
 const historyKlineInterval = "1m"
+
+// supportedHistoryIntervals lists the intervals the durable views can answer.
+var supportedHistoryIntervals = map[string]bool{
+	"1s": true, "1m": true, "5m": true, "1h": true,
+}
 
 // KlineHistoryReader is the read port for stored candles. Times are unix
 // milliseconds and a non-positive bound means "unbounded".
 type KlineHistoryReader interface {
 	QueryKlines(ctx context.Context, symbol string, fromMillis, toMillis int64, limit int) ([]domain.Kline, error)
+}
+
+// KlineHistoryIntervalReader is the optional extension that answers non-default
+// intervals. Readers that do not implement it can only serve 1m.
+type KlineHistoryIntervalReader interface {
+	QueryKlinesInterval(ctx context.Context, symbol, interval string, fromMillis, toMillis int64, limit int) ([]domain.Kline, error)
 }
 
 // MakeKlineHistoryEndpoint serves
@@ -43,8 +54,12 @@ func MakeKlineHistoryEndpoint(reader KlineHistoryReader, defaultSymbol string, p
 			return
 		}
 
-		if interval := strings.TrimSpace(r.URL.Query().Get("interval")); interval != "" && interval != historyKlineInterval {
-			writeError(w, http.StatusBadRequest, "kline history only supports interval=1m")
+		interval := strings.TrimSpace(r.URL.Query().Get("interval"))
+		if interval == "" {
+			interval = historyKlineInterval
+		}
+		if !supportedHistoryIntervals[interval] {
+			writeError(w, http.StatusBadRequest, "kline history supports interval=1s|1m|5m|1h")
 			return
 		}
 
@@ -67,7 +82,7 @@ func MakeKlineHistoryEndpoint(reader KlineHistoryReader, defaultSymbol string, p
 
 		limit := queryLimit(r, defaultKlineLimit, maxKlineLimit)
 
-		klines, err := reader.QueryKlines(r.Context(), symbol, from, to, limit)
+		klines, err := queryHistoryKlines(r.Context(), reader, symbol, interval, from, to, limit)
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "kline history query failed: "+err.Error())
 			return
@@ -75,10 +90,23 @@ func MakeKlineHistoryEndpoint(reader KlineHistoryReader, defaultSymbol string, p
 
 		writeJSON(w, http.StatusOK, map[string]any{
 			"symbol":   symbol,
-			"interval": historyKlineInterval,
+			"interval": interval,
 			"klines":   klineResponses(klines, symbol, pricePrecision, qtyPrecision),
 		})
 	})
+}
+
+// queryHistoryKlines dispatches to the interval-aware reader when the caller
+// asked for a non-default interval.
+func queryHistoryKlines(ctx context.Context, reader KlineHistoryReader, symbol, interval string, from, to int64, limit int) ([]domain.Kline, error) {
+	if interval == historyKlineInterval {
+		return reader.QueryKlines(ctx, symbol, from, to, limit)
+	}
+	ext, ok := reader.(KlineHistoryIntervalReader)
+	if !ok {
+		return nil, fmt.Errorf("interval %s is not supported by this reader", interval)
+	}
+	return ext.QueryKlinesInterval(ctx, symbol, interval, from, to, limit)
 }
 
 // queryMillis parses an optional unix-millisecond query parameter. An empty

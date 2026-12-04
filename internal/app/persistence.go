@@ -15,16 +15,17 @@ import (
 	tradinghttp "trading-system/internal/transport/http"
 )
 
-// newPersistenceSinks builds the optional durable sinks. The returned
-// *postgres.Writer (if any) must be closed after the outbound worker stops.
-func newPersistenceSinks(ctx context.Context, cfg *Config) ([]pipeline.ExecReportSink, *postgres.Writer, error) {
+// newPersistenceSinks builds the optional durable sinks. The returned writers
+// (if any) must be closed after the outbound worker stops.
+func newPersistenceSinks(ctx context.Context, cfg *Config) ([]pipeline.ExecReportSink, *postgres.Writer, *clickhouse.Writer, error) {
 	var sinks []pipeline.ExecReportSink
 	var pgWriter *postgres.Writer
+	var chWriter *clickhouse.Writer
 
 	if cfg.Storage.PostgresEnabled {
 		w, err := postgres.Open(ctx, cfg.Storage.PostgresDSN)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		pgWriter = w
 		sinks = append(sinks, newPGExecSink(w))
@@ -32,7 +33,7 @@ func newPersistenceSinks(ctx context.Context, cfg *Config) ([]pipeline.ExecRepor
 
 	if cfg.Storage.ClickHouseEnabled {
 		timeout := clickhouseTimeout(cfg)
-		chWriter, err := clickhouse.NewWriter(clickhouse.Config{
+		w, err := clickhouse.NewWriter(clickhouse.Config{
 			URL:      cfg.Storage.ClickHouseURL,
 			Database: cfg.Storage.ClickHouseDatabase,
 			Table:    cfg.Storage.ClickHouseTable,
@@ -42,20 +43,21 @@ func newPersistenceSinks(ctx context.Context, cfg *Config) ([]pipeline.ExecRepor
 		})
 		if err != nil {
 			closePGWriter(pgWriter)
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 
 		pingCtx, cancel := context.WithTimeout(ctx, timeout)
-		err = chWriter.Ping(pingCtx)
+		err = w.Ping(pingCtx)
 		cancel()
 		if err != nil {
 			closePGWriter(pgWriter)
-			return nil, nil, fmt.Errorf("clickhouse: %w", err)
+			return nil, nil, nil, fmt.Errorf("clickhouse: %w", err)
 		}
-		sinks = append(sinks, newCHTradeSink(chWriter))
+		chWriter = w
+		sinks = append(sinks, newCHTradeSink(w))
 	}
 
-	return sinks, pgWriter, nil
+	return sinks, pgWriter, chWriter, nil
 }
 
 func closePGWriter(w *postgres.Writer) {

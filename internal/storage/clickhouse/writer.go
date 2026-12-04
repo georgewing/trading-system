@@ -79,6 +79,8 @@ type Writer struct {
 	timeout   time.Duration
 	username  string
 	password  string
+	baseURL   string
+	database  string
 	pingURL   string
 	insertURL string
 }
@@ -123,6 +125,8 @@ func NewWriter(cfg Config) (*Writer, error) {
 		timeout:  timeout,
 		username: cfg.Username,
 		password: cfg.Password,
+		baseURL:  base,
+		database: database,
 		pingURL:  base + "/ping",
 		insertURL: base + "/?query=" + encodeQuery(statement) +
 			"&date_time_input_format=" + dateTimeInputFormat,
@@ -182,6 +186,15 @@ func (w *Writer) InsertTrades(ctx context.Context, ticks []TradeTick) error {
 		return fmt.Errorf("clickhouse: insert %d ticks failed: %w", len(ticks), statusError(resp))
 	}
 	return nil
+}
+
+// insertURLFor builds the INSERT target for a package-owned table name. Table
+// names are fixed constants, never client input, so they are not re-validated
+// here.
+func (w *Writer) insertURLFor(table string) string {
+	statement := "INSERT INTO " + w.database + "." + table + " FORMAT JSONEachRow"
+	return w.baseURL + "/?query=" + encodeQuery(statement) +
+		"&date_time_input_format=" + dateTimeInputFormat
 }
 
 // newRequest builds a request with basic auth (when configured) and a deadline
