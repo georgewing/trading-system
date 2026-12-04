@@ -39,28 +39,33 @@ type ExecFeed interface {
 
 // Wire message types.
 const (
-	TypeHello         = "system.hello"
-	TypePong          = "system.pong"
-	TypeError         = "system.error"
-	TypeDepth         = "market.depth"
-	TypeTrade         = "market.trade"
-	TypeTradeSnapshot = "market.trade.snapshot"
-	TypeKline         = "market.kline"
-	TypeKlineSnapshot = "market.kline.snapshot"
-	TypeTick          = "market.tick"
-	TypeOrder         = "order.exec"
-	TypeRiskEvent     = "risk.event"
-	TypeRiskBlocked   = "risk.blocked"
-	TypeRiskSnapshot  = "risk.snapshot"
-	TypeStrategy      = "strategy.status"
-	TypeSystemMetric  = "system.metric"
+	TypeHello          = "system.hello"
+	TypePong           = "system.pong"
+	TypeError          = "system.error"
+	TypeDepth          = "market.depth"
+	TypeTrade          = "market.trade"
+	TypeTradeSnapshot  = "market.trade.snapshot"
+	TypeKline          = "market.kline"
+	TypeKlineSnapshot  = "market.kline.snapshot"
+	TypeTick           = "market.tick"
+	TypeOrder          = "order.exec"
+	TypeOrderAccepted  = "order.accepted"
+	TypeOrderRejected  = "order.rejected"
+	TypeOrderFilled    = "order.filled"
+	TypeOrderCancelled = "order.cancelled"
+	TypeRiskEvent      = "risk.event"
+	TypeRiskBlocked    = "risk.blocked"
+	TypeRiskSnapshot   = "risk.snapshot"
+	TypeStrategy       = "strategy.status"
+	TypeSystemMetric   = "system.metric"
 )
 
 const (
-	topicOrder    = "order"
-	topicRisk     = "risk"
-	topicStrategy = "strategy"
-	topicSystem   = "system"
+	topicOrder       = "order"
+	topicOrderStatus = "order.status"
+	topicRisk        = "risk"
+	topicStrategy    = "strategy"
+	topicSystem      = "system"
 	// subscribeAll keeps a single fanout subscription per connection; the
 	// per-client topic set filters what is actually written out, which is what
 	// makes dynamic sub/unsub possible without re-subscribing the fanout.
@@ -385,7 +390,7 @@ func (c *client) writeLoop(
 		QuantityPrecision: c.cfg.QuantityPrecision,
 		Topics: []string{
 			"depth:<symbol>", "tick:<symbol>", "trade:<symbol>", "kline:<symbol>:<interval>",
-			topicOrder, topicRisk, topicStrategy, topicSystem,
+			topicOrder, topicOrderStatus, topicRisk, topicStrategy, topicSystem,
 		},
 	}, TypeHello, c.cfg.Symbol); err != nil {
 		return
@@ -418,10 +423,21 @@ func (c *client) writeLoop(
 				execCh = nil
 				continue
 			}
-			if !c.wants(topicOrder) {
+			if !c.wants(topicOrder) && !c.wants(topicOrderStatus) {
 				continue
 			}
-			c.send(dtoFromExecReport(rep), TypeOrder, "")
+			payload := dtoFromExecReport(rep)
+			// order.exec keeps the legacy shape; order.status splits it into the
+			// four event types the project plan lists. A client subscribes to one
+			// or the other, so it never receives the same report twice.
+			if c.wants(topicOrder) {
+				c.send(payload, TypeOrder, "")
+			}
+			if c.wants(topicOrderStatus) {
+				if t := orderStatusType(rep.Status); t != "" {
+					c.send(payload, t, "")
+				}
+			}
 
 		case ev, ok := <-riskCh:
 			if !ok {
@@ -681,6 +697,24 @@ func (c *client) systemMetric() SystemMetric {
 		m.Clients = c.clients.Load()
 	}
 	return m
+}
+
+// orderStatusType maps an order status to the split order.* wire type. Any
+// transient state (new or partially filled) reports as accepted; an unknown
+// status produces no message so the legacy order.exec remains the only copy.
+func orderStatusType(s engine.OrderStatus) string {
+	switch s {
+	case engine.OrderStatusNew, engine.OrderStatusPartiallyFilled:
+		return TypeOrderAccepted
+	case engine.OrderStatusFilled:
+		return TypeOrderFilled
+	case engine.OrderStatusCanceled:
+		return TypeOrderCancelled
+	case engine.OrderStatusRejected:
+		return TypeOrderRejected
+	default:
+		return ""
+	}
 }
 
 func (c *client) wants(topic string) bool {

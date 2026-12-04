@@ -239,6 +239,10 @@ export class TradingSocket {
         this.batch.klines = (env.data as KlineSnapshot).klines
         break
       case 'order.exec':
+      case 'order.accepted':
+      case 'order.rejected':
+      case 'order.filled':
+      case 'order.cancelled':
         this.batch.orders.push(env.data as ExecReport)
         break
       case 'risk.snapshot':

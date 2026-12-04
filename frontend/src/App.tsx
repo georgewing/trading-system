@@ -18,7 +18,7 @@ function topicsFor(symbol: string): string[] {
     `tick:${symbol}`,
     `trade:${symbol}`,
     `kline:${symbol}:1m`,
-    'order',
+    'order.status',
     'risk',
     'strategy',
     'system',

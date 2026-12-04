@@ -515,7 +515,7 @@
           <tr><td>trade:SYMBOL</td><td>market.trade / .snapshot</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>—</td><td>market.tick</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>kline:SYMBOL:1m</td><td>market.kline / .snapshot</td><td><span class="badge ok">已实现（仅 1m）</span></td></tr>
-          <tr><td>order</td><td>order.exec（合并 accepted/filled/cancelled/rejected）</td><td><span class="badge warn">契约差异</span></td></tr>
+          <tr><td>order.status</td><td>order.accepted / rejected / filled / cancelled</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>risk</td><td>risk.snapshot / risk.blocked / risk.event</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>—</td><td>strategy.status</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>—</td><td>system.metric</td><td><span class="badge ok">已实现</span></td></tr>
@@ -648,7 +648,7 @@
           <tr><td>WS market.tick</td><td><span class="badge ok">已实现</span></td><td>BBO；订阅时用盘口 best bid/ask 补快照</td></tr>
           <tr><td>WS market.depth.snapshot / depth.delta</td><td><span class="badge warn">部分</span></td><td>只有 market.depth（全量），无 delta</td></tr>
           <tr><td>WS market.trade</td><td><span class="badge ok">已实现</span></td><td>含 .snapshot</td></tr>
-          <tr><td>WS order.accepted / rejected / filled / cancelled</td><td><span class="badge warn">部分</span></td><td>合并为单一 order.exec，契约需对齐</td></tr>
+          <tr><td>WS order.accepted / rejected / filled / cancelled</td><td><span class="badge ok">已实现</span></td><td>order.status 主题；order.exec 保留兼容</td></tr>
           <tr><td>WS risk.blocked</td><td><span class="badge ok">已实现</span></td><td>另有 risk.snapshot / risk.event</td></tr>
           <tr><td>WS strategy.status</td><td><span class="badge ok">已实现</span></td><td>由风控事件派生，订阅时回发当前状态</td></tr>
           <tr><td>WS system.metric</td><td><span class="badge ok">已实现</span></td><td>入/出向队列积压、丢弃计数、连接数</td></tr>
@@ -746,7 +746,7 @@
       <div class="card"><h3>6. 历史盘口</h3><p class="muted">ClickHouse 回放只有逐笔，做市策略缺少真实盘口历史。</p></div>
       <div class="card"><h3>7. 成交记录查询 <span class="badge ok">已补齐</span></h3><p class="muted">GET /api/v1/trades，读 Postgres trades；需启用 PG。</p></div>
       <div class="card"><h3>8. 订单列表过滤 <span class="badge ok">已补齐</span></h3><p class="muted">支持 account_id / symbol / status / from / to。</p></div>
-      <div class="card"><h3>9. WS 契约对齐</h3><p class="muted">market.tick / strategy.status / system.metric 已补齐；剩 depth.delta 与 order.* 拆分。</p></div>
+      <div class="card"><h3>9. WS 契约对齐</h3><p class="muted">market.tick / strategy.status / system.metric / order.* 已补齐；剩 depth.delta。</p></div>
       <div class="card"><h3>10. 数据中台</h3><p class="muted">行情逐笔 / 深度快照 / 多周期 K 线已落库；剩回测任务落库与增量盘口。</p></div>
       <div class="card"><h3>11. 实时策略监控</h3><p class="muted">收益/回撤/成交率/撤单率/持仓/敞口，目前只在回测报告里。</p></div>
       <div class="card"><h3>12. 策略沙盒</h3><p class="muted">隔离策略异常对核心链路的影响。</p></div>

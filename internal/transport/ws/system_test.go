@@ -4,8 +4,28 @@ import (
 	"testing"
 
 	"trading-system/internal/hft/domain"
+	"trading-system/internal/hft/engine"
 	"trading-system/internal/hft/risk"
 )
+
+func TestOrderStatusType(t *testing.T) {
+	cases := []struct {
+		status engine.OrderStatus
+		want   string
+	}{
+		{engine.OrderStatusNew, TypeOrderAccepted},
+		{engine.OrderStatusPartiallyFilled, TypeOrderAccepted},
+		{engine.OrderStatusFilled, TypeOrderFilled},
+		{engine.OrderStatusCanceled, TypeOrderCancelled},
+		{engine.OrderStatusRejected, TypeOrderRejected},
+		{engine.OrderStatus(0), ""},
+	}
+	for _, tc := range cases {
+		if got := orderStatusType(tc.status); got != tc.want {
+			t.Errorf("orderStatusType(%d) = %q, want %q", tc.status, got, tc.want)
+		}
+	}
+}
 
 func TestStrategyState(t *testing.T) {
 	cases := []struct {
