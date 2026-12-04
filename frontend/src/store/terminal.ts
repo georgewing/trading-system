@@ -202,9 +202,14 @@ export function mergeOrders(rows: OrderRow[]): void {
     for (const row of prev) byId.set(row.order_id, row)
     for (const row of rows) {
       const existing = byId.get(row.order_id)
+      // A WebSocket-first placeholder has no quantity; always let the REST row
+      // replace it so account, strategy, side and price get filled in.
+      const placeholder = existing !== undefined && existing.quantity === ''
       byId.set(
         row.order_id,
-        existing && existing.updated_at > row.updated_at ? existing : row,
+        existing && !placeholder && existing.updated_at > row.updated_at
+          ? existing
+          : row,
       )
     }
     return [...byId.values()]

@@ -28,6 +28,7 @@ const (
 type OrderReader interface {
 	Get(orderID uint64) (orders.Record, bool)
 	Recent(limit int) []orders.Record
+	Query(f orders.Filter) []orders.Record
 }
 
 // MetaResponse describes the instrument the gateway is configured for.
@@ -245,7 +246,38 @@ func MakeOrdersEndpoint(book OrderReader) http.Handler {
 		}
 
 		limit := queryLimit(r, defaultOrdersLimit, maxOrdersLimit)
-		records := book.Recent(limit)
+
+		accountID, err := queryAccountID(r)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid account_id")
+			return
+		}
+
+		status := strings.ToUpper(strings.TrimSpace(r.URL.Query().Get("status")))
+		if status != "" && !validOrderStatus(status) {
+			writeError(w, http.StatusBadRequest, "invalid status")
+			return
+		}
+
+		from, err := queryMillis(r, "from")
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid from")
+			return
+		}
+		to, err := queryMillis(r, "to")
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "invalid to")
+			return
+		}
+
+		records := book.Query(orders.Filter{
+			Limit:     limit,
+			AccountID: accountID,
+			Symbol:    strings.TrimSpace(r.URL.Query().Get("symbol")),
+			Status:    status,
+			From:      from,
+			To:        to,
+		})
 
 		out := make([]orderDTO, 0, len(records))
 		for _, rec := range records {
@@ -263,6 +295,7 @@ type orderDTO struct {
 	ClientOrderID string `json:"client_order_id,omitempty"`
 	AccountID     uint64 `json:"account_id"`
 	Symbol        string `json:"symbol"`
+	Strategy      string `json:"strategy,omitempty"`
 	Side          string `json:"side"`
 	Type          string `json:"type"`
 	TIF           string `json:"time_in_force"`
@@ -282,6 +315,7 @@ func orderDTOFromRecord(rec orders.Record) orderDTO {
 		ClientOrderID: rec.ClientOrderID,
 		AccountID:     rec.AccountID,
 		Symbol:        rec.Symbol,
+		Strategy:      rec.Strategy,
 		Side:          orders.SideName(rec.Side),
 		Type:          string(rec.Type),
 		TIF:           string(rec.TIF),
@@ -316,6 +350,17 @@ func queryLimit(r *http.Request, def, max int) int {
 		return max
 	}
 	return n
+}
+
+// validOrderStatus reports whether s is a wire status the order read model can
+// produce. Callers normalize case before calling.
+func validOrderStatus(s string) bool {
+	switch s {
+	case "NEW", "PARTIALLY_FILLED", "FILLED", "CANCELED", "REJECTED", "UNKNOWN":
+		return true
+	default:
+		return false
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

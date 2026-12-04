@@ -100,6 +100,8 @@ export function OrderList() {
       <div className="orders">
         <div className="orders-labels">
           <span>Time</span>
+          <span>Acct</span>
+          <span>Strategy</span>
           <span>Side</span>
           <span>Price</span>
           <span>Qty</span>
@@ -116,6 +118,8 @@ export function OrderList() {
           {orders.map((order) => (
             <div className="orders-row" key={order.order_id}>
               <span className="time">{formatClock(order.created_at)}</span>
+              <span className="qty">{order.account_id || '\u2014'}</span>
+              <span className="strategy">{order.strategy || '\u2014'}</span>
               <span className={order.side === 'BUY' ? 'px bid' : 'px ask'}>
                 {order.side}
               </span>

@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { submitOrder } from '../api/http'
+import { fetchOrders, submitOrder } from '../api/http'
 import { toTicks } from '../lib/format'
 import { useStore } from '../store/createStore'
-import { metaStore, tradesStore } from '../store/terminal'
+import { mergeOrders, metaStore, tradesStore } from '../store/terminal'
 
 type Side = 'BUY' | 'SELL'
 type OrderType = 'LIMIT' | 'MARKET'
@@ -70,7 +70,14 @@ export function OrderTicket() {
         type,
         time_in_force: tif,
       })
-      setNotice({ kind: 'ok', text: `accepted · ${res.order_id}` })
+	      setNotice({ kind: 'ok', text: `accepted \u00b7 ${res.order_id}` })
+	      // Pull the full row so account, strategy, side and price are populated
+	      // immediately instead of waiting for the WS report's placeholder.
+	      try {
+	        mergeOrders(await fetchOrders())
+	      } catch {
+	        // Non-fatal: the fill report still updates the row.
+	      }
     } catch (err) {
       setNotice({
         kind: 'err',

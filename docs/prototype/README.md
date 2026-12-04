@@ -81,7 +81,7 @@ cd frontend && npm run dev
 | 策略状态 | `strategy_state` 指标 + 风控事件 |
 | 回测 | `cmd/backtest` + `configs/backtest.example.yaml` |
 | 系统健康 | `GET /metrics` |
-| 成交记录 | `GET /api/v1/trades`（待补；PG 已有 `trades` 表但无查询接口） |
+| 成交记录 | `GET /api/v1/trades`（需启用 Postgres 才有数据） |
 | WS 消息契约 | `/ws`：depth / trade / kline / order / risk（对照计划书四，部分待补） |
 | 计划书全量对照 | 原型「计划书对齐」页签 |
 
@@ -93,8 +93,8 @@ cd frontend && npm run dev
 4. Web 端回测任务与报告浏览。
 5. 多标的切换；`stat_arb` 目前只能回测。
 6. 历史盘口数据；ClickHouse 回放目前只有逐笔。
-7. 成交记录查询 API（`GET /api/v1/trades`）。
-8. 订单列表过滤（账户 / 品种 / 状态 / 时间）。
+7. 成交记录查询 API（`GET /api/v1/trades`）—— 已补齐，需启用 Postgres。
+8. 订单列表过滤（账户 / 品种 / 状态 / 时间）—— 已补齐。
 9. WS 契约对齐：`market.tick`、`depth.delta`、`order.*` 拆分、`strategy.status`、`system.metric`。
 10. 数据中台：深度快照、多周期 K 线（1s/5m/1h）、回测任务落库、秒级聚合查询。
 11. 实时策略监控面板（收益 / 回撤 / 成交率 / 撤单率 / 持仓 / 敞口）。

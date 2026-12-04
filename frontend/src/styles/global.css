@@ -156,7 +156,7 @@ select {
 
 .layout {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 340px;
+  grid-template-columns: 260px minmax(0, 1fr) 420px;
   gap: 8px;
   padding: 8px;
   min-height: 0;
@@ -530,13 +530,21 @@ select {
 
 .orders-labels,
 .orders-row {
-  grid-template-columns: 62px 42px 1fr 1fr 46px 88px 54px;
+  grid-template-columns: 56px 36px 84px 42px 1fr 1fr 46px 84px 52px;
 }
 
 .orders-body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+
+/* Strategy names can be long; clip instead of widening the column. */
+.orders-row .strategy {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
 }
 
 .status {

@@ -16,7 +16,7 @@ import (
 
 	"trading-system/internal/execution"
 	binanceexec "trading-system/internal/gateway/binance/execution"
-	"trading-system/internal/gateway/binance/market"
+	binance "trading-system/internal/gateway/binance/market"
 	"trading-system/internal/hft/domain"
 	"trading-system/internal/hft/engine"
 	"trading-system/internal/hft/infra/memstore"
@@ -383,6 +383,9 @@ func Run(ctx context.Context, cfg *Config) error {
 	))
 	apiMux.Handle("/api/v1/orders", tradinghttp.MakeOrdersEndpoint(book))
 	apiMux.Handle("/api/v1/orders/", tradinghttp.MakeOrdersEndpoint(book))
+	apiMux.Handle("/api/v1/trades", tradinghttp.MakeTradeListEndpoint(
+		tradeLister(pgWriter, cfg.Matcher.PricePrecision, cfg.Matcher.QuantityPrecision),
+	))
 	apiMux.Handle("/api/v1/meta", tradinghttp.MakeMetaEndpoint(
 		cfg.Matcher.Symbol, cfg.Matcher.PricePrecision, cfg.Matcher.QuantityPrecision,
 	))

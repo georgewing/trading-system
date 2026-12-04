@@ -8,6 +8,7 @@ package orders
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,11 +22,14 @@ type Record struct {
 	ClientOrderID string
 	AccountID     uint64
 	Symbol        string
-	Side          engine.Side
-	Type          engine.OrderType
-	TIF           engine.TimeInForce
-	Price         int64  // integer ticks, see config matcher.price_precision
-	Quantity      string // decimal string as submitted
+	// Strategy tags the order so clients and risk can scope it to one strategy.
+	// An empty value means a manual order.
+	Strategy string
+	Side     engine.Side
+	Type     engine.OrderType
+	TIF      engine.TimeInForce
+	Price    int64  // integer ticks, see config matcher.price_precision
+	Quantity string // decimal string as submitted
 
 	Status    engine.OrderStatus
 	Filled    int64
@@ -71,6 +75,7 @@ func (b *Book) Add(order engine.Order, nowMillis int64) {
 		ClientOrderID: order.ClientOrderID,
 		AccountID:     order.AccountID,
 		Symbol:        order.Symbol,
+		Strategy:      order.Strategy,
 		Side:          order.Side,
 		Type:          order.Type,
 		TIF:           order.TIF,
@@ -134,22 +139,60 @@ func (b *Book) Get(orderID uint64) (Record, bool) {
 	return *rec, true
 }
 
-// Recent returns up to limit records, newest first.
-func (b *Book) Recent(limit int) []Record {
+// Filter selects orders for a query. Zero values mean "no filter": AccountID 0
+// and empty Symbol and Status match every row, and From and To 0 disable the
+// corresponding time bound. Status is compared against the wire status name and
+// ignores case.
+type Filter struct {
+	Limit     int
+	AccountID uint64
+	Symbol    string
+	Status    string
+	From      int64 // inclusive created_at lower bound, unix milliseconds
+	To        int64 // inclusive created_at upper bound, unix milliseconds
+}
+
+// Query returns up to f.Limit records matching f, newest first. A non-positive
+// limit falls back to every retained record.
+func (b *Book) Query(f Filter) []Record {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 
+	limit := f.Limit
 	if limit <= 0 || limit > len(b.order) {
 		limit = len(b.order)
 	}
+	status := strings.ToUpper(f.Status)
 
 	out := make([]Record, 0, limit)
 	for i := len(b.order) - 1; i >= 0 && len(out) < limit; i-- {
-		if rec, ok := b.byID[b.order[i]]; ok {
-			out = append(out, *rec)
+		rec, ok := b.byID[b.order[i]]
+		if !ok {
+			continue
 		}
+		if f.AccountID != 0 && rec.AccountID != f.AccountID {
+			continue
+		}
+		if f.Symbol != "" && rec.Symbol != f.Symbol {
+			continue
+		}
+		if status != "" && StatusName(rec.Status) != status {
+			continue
+		}
+		if f.From != 0 && rec.CreatedAt < f.From {
+			continue
+		}
+		if f.To != 0 && rec.CreatedAt > f.To {
+			continue
+		}
+		out = append(out, *rec)
 	}
 	return out
+}
+
+// Recent returns up to limit records, newest first.
+func (b *Book) Recent(limit int) []Record {
+	return b.Query(Filter{Limit: limit})
 }
 
 // Len returns the number of retained orders.

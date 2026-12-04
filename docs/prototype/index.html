@@ -638,8 +638,8 @@
         <tbody>
           <tr><td>POST /api/v1/order</td><td><span class="badge ok">已实现</span></td><td>含 account_id / strategy</td></tr>
           <tr><td>POST /api/v1/order/cancel</td><td><span class="badge ok">已实现</span></td><td>另有 /cancel/batch</td></tr>
-          <tr><td>GET /api/v1/orders（账户/品种/状态/时间过滤）</td><td><span class="badge warn">部分</span></td><td>仅 limit 与按 id 取单，无过滤</td></tr>
-          <tr><td>GET /api/v1/trades（成交记录）</td><td><span class="badge todo">缺失</span></td><td>PG 有 trades 表，但无查询接口；/market/trades 语义不同</td></tr>
+          <tr><td>GET /api/v1/orders（账户/品种/状态/时间过滤）</td><td><span class="badge ok">已实现</span></td><td>account_id / symbol / status / from / to，配合 limit</td></tr>
+          <tr><td>GET /api/v1/trades（成交记录）</td><td><span class="badge ok">已实现</span></td><td>读 Postgres trades；未启用 PG 时返回 503</td></tr>
           <tr><td>GET /api/v1/market/kline</td><td><span class="badge warn">部分</span></td><td>仅 1m</td></tr>
           <tr><td>GET /api/v1/market/depth</td><td><span class="badge ok">已实现</span></td><td>快照</td></tr>
           <tr><td>GET /api/v1/risk/events</td><td><span class="badge ok">已实现</span></td><td>支持 account/symbol/code/before_id</td></tr>
@@ -735,7 +735,7 @@
       </div>
     </div>
 
-    <h2 style="font-size:15px;margin:22px 0 10px">原型暴露的产品缺口</h2>
+    <h2 style="font-size:15px;margin:22px 0 10px">产品缺口与补齐进度</h2>
     <div class="gap-list">
       <div class="card"><h3>1. 登录与账户切换</h3><p class="muted">当前账户写死在下单面板；需要用户、权限与账户切换。</p></div>
       <div class="card"><h3>2. 策略实例管理</h3><p class="muted">启动/停止、参数编辑、实例版本；当前只能改配置重启。</p></div>
@@ -743,8 +743,8 @@
       <div class="card"><h3>4. 回测产品化</h3><p class="muted">Web 提交任务、查看报告、参数对比；当前仅 CLI。</p></div>
       <div class="card"><h3>5. 多标的切换</h3><p class="muted">行情与撮合仍是单标的；stat_arb 无法实盘。</p></div>
       <div class="card"><h3>6. 历史盘口</h3><p class="muted">ClickHouse 回放只有逐笔，做市策略缺少真实盘口历史。</p></div>
-      <div class="card"><h3>7. 成交记录查询</h3><p class="muted">计划书要求 GET /api/v1/trades；Postgres 已有 trades 表，但无对外接口。</p></div>
-      <div class="card"><h3>8. 订单列表过滤</h3><p class="muted">计划书要求按账户/品种/状态/时间过滤；当前仅 limit。</p></div>
+      <div class="card"><h3>7. 成交记录查询 <span class="badge ok">已补齐</span></h3><p class="muted">GET /api/v1/trades，读 Postgres trades；需启用 PG。</p></div>
+      <div class="card"><h3>8. 订单列表过滤 <span class="badge ok">已补齐</span></h3><p class="muted">支持 account_id / symbol / status / from / to。</p></div>
       <div class="card"><h3>9. WS 契约对齐</h3><p class="muted">market.tick / depth.delta / order.* 拆分 / strategy.status / system.metric。</p></div>
       <div class="card"><h3>10. 数据中台</h3><p class="muted">深度快照、多周期 K 线、回测任务落库、秒级聚合查询。</p></div>
       <div class="card"><h3>11. 实时策略监控</h3><p class="muted">收益/回撤/成交率/撤单率/持仓/敞口，目前只在回测报告里。</p></div>

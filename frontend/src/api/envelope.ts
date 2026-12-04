@@ -122,6 +122,7 @@ export interface OrderRow {
   client_order_id?: string
   account_id: number
   symbol: string
+  strategy?: string
   side: TradeSide
   type: string
   time_in_force: string

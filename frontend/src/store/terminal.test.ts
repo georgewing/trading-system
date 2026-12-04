@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import type { DepthData, KlineData, TradeData } from '../api/envelope'
+import type { DepthData, KlineData, OrderRow, TradeData } from '../api/envelope'
 import {
   MAX_TRADES,
   depthStore,
   klinesStore,
   mergeKlines,
+  mergeOrders,
+  ordersStore,
   prependTrades,
   replaceKlines,
   setDepth,
@@ -56,6 +58,7 @@ beforeEach(() => {
   depthStore.set(null)
   tradesStore.set([])
   klinesStore.set([])
+  ordersStore.set([])
 })
 
 describe('setDepth', () => {
@@ -97,6 +100,61 @@ describe('mergeKlines', () => {
     mergeKlines([candle(2000, '102.00')])
 
     expect(klinesStore.get().map((k) => k.open_time)).toEqual([1000, 2000, 3000])
+  })
+})
+
+describe('mergeOrders', () => {
+  const placeholder: OrderRow = {
+    order_id: '7',
+    account_id: 0,
+    symbol: '',
+    side: 'BUY',
+    type: '',
+    time_in_force: '',
+    price: 0,
+    quantity: '',
+    status: 'NEW',
+    filled: 0,
+    leaves: 0,
+    created_at: 1000,
+    updated_at: 1000,
+  }
+
+  it('replaces a WebSocket placeholder even if it looks newer', () => {
+    ordersStore.set([placeholder])
+
+    mergeOrders([
+      {
+        ...placeholder,
+        account_id: 9,
+        symbol: 'BTCUSDT',
+        strategy: 'market_maker',
+        side: 'SELL',
+        price: 6297548,
+        quantity: '0.001',
+        updated_at: 900,
+      },
+    ])
+
+    const row = ordersStore.get()[0]
+    expect(row.account_id).toBe(9)
+    expect(row.strategy).toBe('market_maker')
+    expect(row.side).toBe('SELL')
+    expect(row.quantity).toBe('0.001')
+  })
+
+  it('keeps the newer complete row', () => {
+    const complete: OrderRow = {
+      ...placeholder,
+      account_id: 1,
+      quantity: '1',
+      updated_at: 5000,
+    }
+    ordersStore.set([complete])
+
+    mergeOrders([{ ...complete, status: 'FILLED', updated_at: 4000 }])
+
+    expect(ordersStore.get()[0].status).toBe('NEW')
   })
 })
 
