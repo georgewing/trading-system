@@ -40,6 +40,7 @@ export default function App() {
           pricePrecision: meta.price_precision,
           quantityPrecision: meta.quantity_precision,
           ready: true,
+          historyEnabled: meta.history_enabled,
           topics: [],
         })
         socket = new TradingSocket(topicsFor(meta.symbol))

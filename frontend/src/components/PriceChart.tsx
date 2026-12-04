@@ -54,6 +54,9 @@ function toVolume(k: KlineData): HistogramData {
 export function PriceChart() {
   const klines = useStore(klinesStore)
   const meta = useStore(metaStore)
+  // History is served only from durable storage; disable the range controls
+  // when the backend reports it as unavailable.
+  const historyDisabled = meta.ready && !meta.historyEnabled
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const candleRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
@@ -186,7 +189,7 @@ export function PriceChart() {
 
   async function loadRange(next: RangeKey): Promise<void> {
     const option = RANGES.find((r) => r.key === next)
-    if (!option || loading) return
+    if (!option || loading || historyDisabled) return
 
     setLoading(true)
     setError(null)
@@ -222,6 +225,14 @@ export function PriceChart() {
               {error}
             </span>
           )}
+          {historyDisabled && !error && (
+            <span
+              className="muted"
+              title="K-line history is served from ClickHouse; enable storage.clickhouse_enabled to browse ranges."
+            >
+              history off
+            </span>
+          )}
           {loading && <span className="muted">loading…</span>}
           <div className="range-switch" role="group" aria-label="History range">
             {RANGES.map((option) => (
@@ -230,7 +241,7 @@ export function PriceChart() {
                 type="button"
                 className={`range-btn${range === option.key ? ' active' : ''}`}
                 onClick={() => void loadRange(option.key)}
-                disabled={loading}
+                disabled={loading || historyDisabled}
                 aria-pressed={range === option.key}
               >
                 {option.key}

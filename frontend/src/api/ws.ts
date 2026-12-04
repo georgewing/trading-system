@@ -185,13 +185,14 @@ export class TradingSocket {
 
     if (env.type === 'system.hello') {
       const hello = env.data as HelloPayload
-      metaStore.set({
+      metaStore.set((prev) => ({
+        ...prev,
         symbol: hello.symbol,
         pricePrecision: hello.price_precision,
         quantityPrecision: hello.quantity_precision,
         ready: true,
         topics: hello.topics,
-      })
+      }))
       this.lastSeq = env.seq
       return
     }

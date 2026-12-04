@@ -397,6 +397,7 @@ func Run(ctx context.Context, cfg *Config) error {
 	))
 	apiMux.Handle("/api/v1/meta", tradinghttp.MakeMetaEndpoint(
 		cfg.Matcher.Symbol, cfg.Matcher.PricePrecision, cfg.Matcher.QuantityPrecision,
+		klineHistory != nil,
 	))
 	apiMux.Handle("/api/v1/positions", tradinghttp.MakePositionsEndpoint(
 		positions, cfg.Risk.Enabled, cfg.Matcher.PricePrecision, cfg.Matcher.QuantityPrecision,

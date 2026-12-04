@@ -12,6 +12,8 @@ export interface MetaResponse {
   symbol: string
   price_precision: number
   quantity_precision: number
+  /** Whether durable kline history (ClickHouse) is queryable. */
+  history_enabled: boolean
 }
 
 export interface PositionRow {
