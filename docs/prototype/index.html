@@ -640,7 +640,7 @@
           <tr><td>POST /api/v1/order</td><td><span class="badge ok">已实现</span></td><td>含 account_id / strategy</td></tr>
           <tr><td>POST /api/v1/order/cancel</td><td><span class="badge ok">已实现</span></td><td>另有 /cancel/batch</td></tr>
           <tr><td>GET /api/v1/orders（账户/品种/状态/时间过滤）</td><td><span class="badge ok">已实现</span></td><td>account_id / symbol / status / from / to，配合 limit</td></tr>
-          <tr><td>GET /api/v1/trades（成交记录）</td><td><span class="badge ok">已实现</span></td><td>读 Postgres trades；未启用 PG 时返回 503</td></tr>
+          <tr><td>GET /api/v1/trades（成交记录）</td><td><span class="badge ok">已实现</span></td><td>读 Postgres trades；未启用 PG 时返回空列表</td></tr>
           <tr><td>GET /api/v1/market/kline</td><td><span class="badge warn">部分</span></td><td>仅 1m</td></tr>
           <tr><td>GET /api/v1/market/depth</td><td><span class="badge ok">已实现</span></td><td>快照</td></tr>
           <tr><td>GET /api/v1/risk/events</td><td><span class="badge ok">已实现</span></td><td>支持 account/symbol/code/before_id</td></tr>
