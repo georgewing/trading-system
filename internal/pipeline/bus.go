@@ -182,6 +182,15 @@ func (b *EventBus) Outbound() *ringbuffer.RingBuffer[engine.ExecReport] {
 	return b.outbound
 }
 
+// InboundLen reports the current inbound queue depth. It is read by the system
+// metric feed and returns 0 for a nil bus.
+func (b *EventBus) InboundLen() uint64 {
+	if b == nil {
+		return 0
+	}
+	return b.queue.Len()
+}
+
 // StopAccepting rejects new submissions. It is safe to call more than once.
 func (b *EventBus) StopAccepting() {
 	b.submitMu.Lock()

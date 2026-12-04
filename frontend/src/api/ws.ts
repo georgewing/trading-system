@@ -7,6 +7,9 @@ import type {
   KlineData,
   KlineSnapshot,
   RiskEvent,
+  StrategyStatus,
+  SystemMetric,
+  TickData,
   TradeData,
   TradeSnapshot,
 } from './envelope'
@@ -21,7 +24,11 @@ import {
   replaceTrades,
   setDepth,
   setRiskSnapshot,
+  setStrategySnapshot,
+  setSystemMetric,
+  setTick,
   upsertExecReport,
+  upsertStrategyStatus,
 } from '../store/terminal'
 import { parseRiskEvent, parseRiskSnapshot } from '../lib/risk'
 
@@ -43,6 +50,10 @@ interface Batch {
   orders: ExecReport[]
   riskSnapshot: RiskEvent[] | null
   riskEvents: RiskEvent[]
+  tick: TickData | null
+  systemMetric: SystemMetric | null
+  strategySnapshot: StrategyStatus[] | null
+  strategyEvents: StrategyStatus[]
   lastSeq: number
   gaps: number
 }
@@ -57,6 +68,10 @@ function emptyBatch(lastSeq: number): Batch {
     orders: [],
     riskSnapshot: null,
     riskEvents: [],
+    tick: null,
+    systemMetric: null,
+    strategySnapshot: null,
+    strategyEvents: [],
     lastSeq,
     gaps: 0,
   }
@@ -235,6 +250,21 @@ export class TradingSocket {
         if (event) this.batch.riskEvents.push(event)
         break
       }
+      case 'market.tick':
+        this.batch.tick = env.data as TickData
+        break
+      case 'system.metric':
+        this.batch.systemMetric = env.data as SystemMetric
+        break
+      case 'strategy.status':
+        // The server answers a subscribe with an array and pushes single
+        // changes afterwards.
+        if (Array.isArray(env.data)) {
+          this.batch.strategySnapshot = env.data as StrategyStatus[]
+        } else {
+          this.batch.strategyEvents.push(env.data as StrategyStatus)
+        }
+        break
       default:
         break
     }
@@ -273,6 +303,11 @@ export class TradingSocket {
     // risk feed can only leave this panel empty, never stall other topics.
     if (batch.riskSnapshot) setRiskSnapshot(batch.riskSnapshot)
     if (batch.riskEvents.length > 0) appendRiskEvents(batch.riskEvents)
+
+    if (batch.tick) setTick(batch.tick)
+    if (batch.systemMetric) setSystemMetric(batch.systemMetric)
+    if (batch.strategySnapshot) setStrategySnapshot(batch.strategySnapshot)
+    for (const status of batch.strategyEvents) upsertStrategyStatus(status)
 
     if (batch.gaps > 0 || batch.lastSeq !== 0) {
       connectionStore.set((prev) => ({

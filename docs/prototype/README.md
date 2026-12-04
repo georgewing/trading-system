@@ -95,7 +95,7 @@ cd frontend && npm run dev
 6. 历史盘口数据；ClickHouse 回放目前只有逐笔。
 7. 成交记录查询 API（`GET /api/v1/trades`）—— 已补齐，需启用 Postgres。
 8. 订单列表过滤（账户 / 品种 / 状态 / 时间）—— 已补齐。
-9. WS 契约对齐：`market.tick`、`depth.delta`、`order.*` 拆分、`strategy.status`、`system.metric`。
+9. WS 契约：`market.tick` / `strategy.status` / `system.metric` 已补齐；剩 `depth.delta` 与 `order.*` 拆分。
 10. 数据中台：深度快照、多周期 K 线（1s/5m/1h）、回测任务落库、秒级聚合查询。
 11. 实时策略监控面板（收益 / 回撤 / 成交率 / 撤单率 / 持仓 / 敞口）。
 12. 策略沙盒隔离。

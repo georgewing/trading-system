@@ -715,6 +715,41 @@ select {
   overflow-y: auto;
 }
 
+.strategy-states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.strategy-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+}
+
+.strategy-state .strategy-name {
+  color: var(--muted);
+}
+
+.strategy-state .state {
+  font-weight: 600;
+}
+
+.strategy-state .state.running {
+  color: var(--up);
+}
+
+.strategy-state .state.paused {
+  color: #d29922;
+}
+
+.strategy-state .state.halted {
+  color: var(--down);
+}
+
 .risk-row {
   display: grid;
   grid-template-columns: 58px minmax(0, 1fr);

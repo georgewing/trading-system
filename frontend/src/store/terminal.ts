@@ -4,6 +4,9 @@ import type {
   KlineData,
   OrderRow,
   RiskEvent,
+  StrategyStatus,
+  SystemMetric,
+  TickData,
   TradeData,
 } from '../api/envelope'
 import { riskEventKey } from '../lib/risk'
@@ -54,6 +57,50 @@ export const depthStore = createStore<DepthData | null>(null)
 export const tradesStore = createStore<TradeData[]>([])
 export const klinesStore = createStore<KlineData[]>([])
 export const ordersStore = createStore<OrderRow[]>([])
+export const tickStore = createStore<TickData | null>(null)
+export const systemMetricStore = createStore<SystemMetric | null>(null)
+export const strategyStore = createStore<StrategyStatus[]>([])
+
+export function setTick(tick: TickData): void {
+  tickStore.set(tick)
+}
+
+export function setSystemMetric(metric: SystemMetric): void {
+  systemMetricStore.set(metric)
+}
+
+function strategyKey(status: StrategyStatus): string {
+  return `${status.account_id}:${status.strategy}`
+}
+
+/** Replace the strategy list, de-duplicating by (account, strategy). */
+export function setStrategySnapshot(list: StrategyStatus[]): void {
+  const byKey = new Map<string, StrategyStatus>()
+  for (const status of list) byKey.set(strategyKey(status), status)
+  strategyStore.set(
+    [...byKey.values()].sort(
+      (a, b) =>
+        a.account_id - b.account_id || a.strategy.localeCompare(b.strategy),
+    ),
+  )
+}
+
+/** Apply one strategy state change pushed on the strategy topic. */
+export function upsertStrategyStatus(status: StrategyStatus): void {
+  strategyStore.set((prev) => {
+    const key = strategyKey(status)
+    const index = prev.findIndex((item) => strategyKey(item) === key)
+    if (index < 0) {
+      return [...prev, status].sort(
+        (a, b) =>
+          a.account_id - b.account_id || a.strategy.localeCompare(b.strategy),
+      )
+    }
+    const next = [...prev]
+    next[index] = status
+    return next
+  })
+}
 
 /**
  * execTick increments once per flush that contained execution reports.

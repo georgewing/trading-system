@@ -4,6 +4,8 @@ import {
   connectionStore,
   klinesStore,
   metaStore,
+  systemMetricStore,
+  tickStore,
   tradesStore,
 } from '../store/terminal'
 
@@ -19,8 +21,16 @@ export function Header() {
   const conn = useStore(connectionStore)
   const trades = useStore(tradesStore)
   const klines = useStore(klinesStore)
+  const tick = useStore(tickStore)
+  const system = useStore(systemMetricStore)
 
-  const lastPrice = trades[0]?.price ?? klines[klines.length - 1]?.close
+  // Prefer the last print; fall back to the BBO midpoint, then the newest
+  // candle close, so the header shows a price even before the first trade.
+  const tickMid =
+    tick && tick.bid && tick.ask
+      ? String((Number(tick.bid) + Number(tick.ask)) / 2)
+      : undefined
+  const lastPrice = trades[0]?.price ?? tickMid ?? klines[klines.length - 1]?.close
   const prevPrice = trades[1]?.price
   const delta =
     lastPrice && prevPrice ? Number(lastPrice) - Number(prevPrice) : 0
@@ -52,6 +62,11 @@ export function Header() {
           <span className="conn-meta">retry #{conn.attempts}</span>
         )}
         {conn.gaps > 0 && <span className="conn-meta warn">gaps {conn.gaps}</span>}
+        {system && system.inbound_backlog + system.outbound_backlog > 0 && (
+          <span className="conn-meta warn">
+            q {system.inbound_backlog + system.outbound_backlog}
+          </span>
+        )}
       </div>
     </header>
   )

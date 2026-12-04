@@ -117,6 +117,40 @@ export type RiskSnapshot = RiskEvent[]
 /** WebSocket message types owned by the risk topic. */
 export type RiskMessageType = 'risk.snapshot' | 'risk.blocked' | 'risk.event'
 
+/** Best-bid-offer update. Prices and quantities are decimal strings. */
+export interface TickData {
+  symbol: string
+  update_id: number
+  bid: string
+  bid_qty: string
+  ask: string
+  ask_qty: string
+  ts: number
+}
+
+/** Strategy breaker state, derived from risk events on the server. */
+export type StrategyState = 'RUNNING' | 'PAUSED' | 'HALTED' | 'CANCEL_ONLY'
+
+export interface StrategyStatus {
+  symbol?: string
+  account_id: number
+  strategy: string
+  state: StrategyState
+  code?: string
+  message?: string
+  ts: number
+}
+
+/** Pipeline health pushed periodically on the `system` topic. */
+export interface SystemMetric {
+  ts: number
+  inbound_backlog: number
+  outbound_backlog: number
+  dropped_inbound: number
+  dropped_outbound: number
+  clients: number
+}
+
 export interface OrderRow {
   order_id: string
   client_order_id?: string

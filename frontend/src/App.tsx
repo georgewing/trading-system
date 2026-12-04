@@ -15,10 +15,13 @@ import { metaStore } from './store/terminal'
 function topicsFor(symbol: string): string[] {
   return [
     `depth:${symbol}`,
+    `tick:${symbol}`,
     `trade:${symbol}`,
     `kline:${symbol}:1m`,
     'order',
     'risk',
+    'strategy',
+    'system',
   ]
 }
 

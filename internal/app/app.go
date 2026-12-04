@@ -422,6 +422,7 @@ func Run(ctx context.Context, cfg *Config) error {
 	if riskHub != nil {
 		wsServer.SetRiskFeed(riskHub)
 	}
+	wsServer.SetSystemFeed(busSystemFeed{bus: bus})
 	apiMux.Handle("/ws", wsServer)
 
 	apiSrv := &http.Server{

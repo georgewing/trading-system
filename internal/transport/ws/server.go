@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -46,15 +47,20 @@ const (
 	TypeTradeSnapshot = "market.trade.snapshot"
 	TypeKline         = "market.kline"
 	TypeKlineSnapshot = "market.kline.snapshot"
+	TypeTick          = "market.tick"
 	TypeOrder         = "order.exec"
 	TypeRiskEvent     = "risk.event"
 	TypeRiskBlocked   = "risk.blocked"
 	TypeRiskSnapshot  = "risk.snapshot"
+	TypeStrategy      = "strategy.status"
+	TypeSystemMetric  = "system.metric"
 )
 
 const (
-	topicOrder = "order"
-	topicRisk  = "risk"
+	topicOrder    = "order"
+	topicRisk     = "risk"
+	topicStrategy = "strategy"
+	topicSystem   = "system"
 	// subscribeAll keeps a single fanout subscription per connection; the
 	// per-client topic set filters what is actually written out, which is what
 	// makes dynamic sub/unsub possible without re-subscribing the fanout.
@@ -77,6 +83,10 @@ type ServerConfig struct {
 	KlineSnapshot int
 	MaxTopics     int
 
+	// MetricInterval controls how often system.metric is pushed to clients
+	// subscribed to the "system" topic.
+	MetricInterval time.Duration
+
 	// OriginPatterns follows coder/websocket semantics. The default "*" allows
 	// any origin, which fits local development behind a Vite proxy.
 	OriginPatterns []string
@@ -93,6 +103,7 @@ func DefaultServerConfig() ServerConfig {
 		TradeSnapshot:  50,
 		KlineSnapshot:  300,
 		MaxTopics:      32,
+		MetricInterval: 5 * time.Second,
 		OriginPatterns: []string{"*"},
 	}
 }
@@ -103,8 +114,11 @@ type Server struct {
 	snap   domain.Snapshotter
 	exec   ExecFeed
 	risk   RiskFeed
+	system SystemFeed
 	cfg    ServerConfig
 	met    observability.Recorder
+
+	clients atomic.Int64
 }
 
 // NewServer builds a WS server. Nil ports are tolerated: those topics simply
@@ -135,6 +149,9 @@ func NewServer(fanout domain.Fanout, snap domain.Snapshotter, exec ExecFeed, cfg
 	if cfg.MaxTopics <= 0 {
 		cfg.MaxTopics = def.MaxTopics
 	}
+	if cfg.MetricInterval <= 0 {
+		cfg.MetricInterval = def.MetricInterval
+	}
 	if len(cfg.OriginPatterns) == 0 {
 		cfg.OriginPatterns = def.OriginPatterns
 	}
@@ -162,6 +179,12 @@ func (s *Server) SetRiskFeed(feed RiskFeed) {
 	s.risk = feed
 }
 
+// SetSystemFeed installs the optional pipeline-health feed used by the
+// "system" topic.
+func (s *Server) SetSystemFeed(feed SystemFeed) {
+	s.system = feed
+}
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
 		OriginPatterns:  s.cfg.OriginPatterns,
@@ -177,13 +200,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	c := &client{
-		cfg:    s.cfg,
-		met:    s.met,
-		conn:   conn,
-		topics: make(map[string]struct{}, 8),
-		ctl:    make(chan controlMsg, s.cfg.ControlBuffer),
-		risk:   s.risk,
+		cfg:     s.cfg,
+		met:     s.met,
+		conn:    conn,
+		topics:  make(map[string]struct{}, 8),
+		ctl:     make(chan controlMsg, s.cfg.ControlBuffer),
+		risk:    s.risk,
+		system:  s.system,
+		clients: &s.clients,
 	}
+
+	s.clients.Add(1)
+	defer s.clients.Add(-1)
 
 	marketCh := make(<-chan domain.Event)
 	cancelMarket := func() {}
@@ -307,6 +335,10 @@ type client struct {
 	topics map[string]struct{}
 	ctl    chan controlMsg
 	risk   RiskFeed
+	system SystemFeed
+	// clients is shared with the server so system.metric can report how many
+	// terminals are connected.
+	clients *atomic.Int64
 
 	seq      uint64
 	writeErr error
@@ -343,13 +375,17 @@ func (c *client) writeLoop(
 	ping := time.NewTicker(c.cfg.PingInterval)
 	defer ping.Stop()
 
+	metric := time.NewTicker(c.cfg.MetricInterval)
+	defer metric.Stop()
+
 	if err := c.send(helloPayload{
 		ServerTime:        time.Now().UnixMilli(),
 		Symbol:            c.cfg.Symbol,
 		PricePrecision:    c.cfg.PricePrecision,
 		QuantityPrecision: c.cfg.QuantityPrecision,
 		Topics: []string{
-			"depth:<symbol>", "trade:<symbol>", "kline:<symbol>:<interval>", topicOrder, topicRisk,
+			"depth:<symbol>", "tick:<symbol>", "trade:<symbol>", "kline:<symbol>:<interval>",
+			topicOrder, topicRisk, topicStrategy, topicSystem,
 		},
 	}, TypeHello, c.cfg.Symbol); err != nil {
 		return
@@ -396,6 +432,16 @@ func (c *client) writeLoop(
 				continue
 			}
 			c.send(ev, riskEventType(ev), ev.Symbol)
+			// Strategy breaker changes are also published on the strategy topic so
+			// a monitor can track state without replaying every risk event.
+			if _, ok := strategyState(ev); ok && c.wants(topicStrategy) {
+				c.send(strategyStatusFromEvent(ev), TypeStrategy, "")
+			}
+
+		case <-metric.C:
+			if c.system != nil && c.wants(topicSystem) {
+				c.send(c.systemMetric(), TypeSystemMetric, "")
+			}
 
 		case <-ping.C:
 			if err := c.ping(ctx); err != nil {
@@ -460,6 +506,20 @@ func (c *client) sendSnapshot(snap domain.Snapshotter, topic string) {
 		}
 		return
 	}
+	if parts[0] == topicStrategy {
+		if c.risk != nil {
+			if list := latestStrategyStatuses(c.risk.Recent(200)); len(list) > 0 {
+				c.send(list, TypeStrategy, "")
+			}
+		}
+		return
+	}
+	if parts[0] == topicSystem {
+		if c.system != nil {
+			c.send(c.systemMetric(), TypeSystemMetric, "")
+		}
+		return
+	}
 	if snap == nil {
 		return
 	}
@@ -501,6 +561,17 @@ func (c *client) sendSnapshot(snap domain.Snapshotter, topic string) {
 			}
 			c.send(dto, TypeKlineSnapshot, parts[1])
 		}
+
+	case "tick":
+		// The tick stream is derived state: answer a subscribe with the current
+		// best bid/offer from the depth snapshot so late clients do not wait for
+		// the next exchange update.
+		if len(parts) != 2 {
+			return
+		}
+		if d, ok := snap.Depth(parts[1]); ok {
+			c.send(c.tickDTOFromDepth(d, parts[1]), TypeTick, parts[1])
+		}
 	}
 }
 
@@ -513,6 +584,10 @@ func (c *client) sendMarketEvent(ev domain.Event) {
 	case domain.KindTrade:
 		if ev.Trade != nil {
 			c.send(c.tradeDTO(*ev.Trade, ev.Symbol), TypeTrade, ev.Symbol)
+		}
+	case domain.KindTick:
+		if ev.Tick != nil {
+			c.send(c.tickDTO(*ev.Tick, ev.Symbol, ev.TS), TypeTick, ev.Symbol)
 		}
 	case domain.KindKline:
 		if ev.Kline != nil {
@@ -568,6 +643,44 @@ func (c *client) klineDTO(k domain.Kline, symbol string) klineDTO {
 		Closed:   k.Closed,
 		Ts:       k.OpenTime,
 	}
+}
+
+func (c *client) tickDTO(t domain.Tick, symbol string, ts int64) tickDTO {
+	return tickDTO{
+		Symbol:   symbol,
+		UpdateID: t.UpdateID,
+		Bid:      wire.Decimal(t.BidPrice, c.cfg.PricePrecision),
+		BidQty:   wire.Decimal(t.BidQty, c.cfg.QuantityPrecision),
+		Ask:      wire.Decimal(t.AskPrice, c.cfg.PricePrecision),
+		AskQty:   wire.Decimal(t.AskQty, c.cfg.QuantityPrecision),
+		Ts:       ts,
+	}
+}
+
+// tickDTOFromDepth renders the current best bid/offer as a tick, used when a
+// client subscribes to the tick topic.
+func (c *client) tickDTOFromDepth(d domain.Depth, symbol string) tickDTO {
+	dto := tickDTO{Symbol: symbol, UpdateID: d.UpdateID, Ts: time.Now().UnixMilli()}
+	if len(d.Bids) > 0 {
+		dto.Bid = wire.Decimal(d.Bids[0].Price, c.cfg.PricePrecision)
+		dto.BidQty = wire.Decimal(d.Bids[0].Qty, c.cfg.QuantityPrecision)
+	}
+	if len(d.Asks) > 0 {
+		dto.Ask = wire.Decimal(d.Asks[0].Price, c.cfg.PricePrecision)
+		dto.AskQty = wire.Decimal(d.Asks[0].Qty, c.cfg.QuantityPrecision)
+	}
+	return dto
+}
+
+// systemMetric stamps the feed snapshot with the current time and connection
+// count.
+func (c *client) systemMetric() SystemMetric {
+	m := c.system.Snapshot()
+	m.TS = time.Now().UnixMilli()
+	if c.clients != nil {
+		m.Clients = c.clients.Load()
+	}
+	return m
 }
 
 func (c *client) wants(topic string) bool {

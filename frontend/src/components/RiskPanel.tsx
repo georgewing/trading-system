@@ -3,12 +3,13 @@ import { fetchRiskEvents } from '../api/http'
 import { formatClock } from '../lib/format'
 import { riskActionClass, riskEventKey } from '../lib/risk'
 import { useStore } from '../store/createStore'
-import { appendRiskEvents, riskEventStore } from '../store/terminal'
+import { appendRiskEvents, riskEventStore, strategyStore } from '../store/terminal'
 
 const SEED_LIMIT = 50
 
 export function RiskPanel() {
   const { events } = useStore(riskEventStore)
+  const strategies = useStore(strategyStore)
 
   // Seed with recent history once. The endpoint may still be under
   // construction, so a failure just leaves the empty state in place.
@@ -36,6 +37,28 @@ export function RiskPanel() {
       </div>
 
       <div className="risk">
+        {strategies.length > 0 && (
+          <div className="strategy-states">
+            {strategies.map((item) => {
+              const stateClass =
+                item.state === 'RUNNING'
+                  ? 'running'
+                  : item.state === 'PAUSED'
+                    ? 'paused'
+                    : 'halted'
+              return (
+                <div
+                  className="strategy-state"
+                  key={`${item.account_id}:${item.strategy}`}
+                >
+                  <span className="strategy-name">{item.strategy}</span>
+                  <span className={`state ${stateClass}`}>{item.state}</span>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
         {events.length === 0 && <div className="empty">no risk events</div>}
 
         {events.length > 0 && (
