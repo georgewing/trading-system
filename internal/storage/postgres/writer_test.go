@@ -36,6 +36,10 @@ type fakeDB struct {
 	queryErr  error
 	queryDB   *sql.DB
 
+	// rowColumns/rowValues configure the single row served by QueryRowContext.
+	rowColumns []string
+	rowValues  [][]driver.Value
+
 	execErr    error
 	pingErr    error
 	closeErr   error
@@ -61,10 +65,24 @@ func (f *fakeDB) ExecContext(ctx context.Context, query string, args ...any) (sq
 	return driver.ResultNoRows, nil
 }
 
-// QueryRowContext is part of the narrow DB interface but Writer does not issue
-// single-row read queries yet, so the fake returns nil.
-func (f *fakeDB) QueryRowContext(context.Context, string, ...any) *sql.Row {
-	return nil
+// QueryRowContext serves the configured single row through the in-memory
+// driver, and records the call for assertions.
+func (f *fakeDB) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	f.mu.Lock()
+	f.queryCalls = append(f.queryCalls, execCall{
+		query: query,
+		args:  append([]any(nil), args...),
+	})
+	if f.queryDB == nil {
+		f.queryDB = sql.OpenDB(staticConnector{driver: &staticDriver{
+			columns: f.rowColumns,
+			rows:    f.rowValues,
+		}})
+	}
+	db := f.queryDB
+	f.mu.Unlock()
+
+	return db.QueryRowContext(ctx, query, args...)
 }
 
 // QueryContext serves the configured rows through a real *sql.Rows built on an

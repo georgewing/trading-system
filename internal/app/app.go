@@ -437,6 +437,13 @@ func Run(ctx context.Context, cfg *Config) error {
 	}
 	apiMux.Handle("/api/v1/risk/strategy", tradinghttp.MakeRiskControlEndpoint(riskController))
 
+	var backtestSvc tradinghttp.BacktestService
+	if pgWriter != nil {
+		backtestSvc = newBacktestJobs(pipelineCtx, pgWriter, cfg.Backtest.DataDir)
+	}
+	apiMux.Handle("/api/v1/backtests", tradinghttp.MakeBacktestsEndpoint(backtestSvc))
+	apiMux.Handle("/api/v1/backtests/", tradinghttp.MakeBacktestsEndpoint(backtestSvc))
+
 	snapshotter := plane.snapshotter()
 	apiMux.Handle("/api/v1/market/depth", tradinghttp.MakeDepthEndpoint(
 		snapshotter, cfg.Matcher.Symbol, cfg.Matcher.PricePrecision, cfg.Matcher.QuantityPrecision,

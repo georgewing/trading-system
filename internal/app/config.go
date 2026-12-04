@@ -17,6 +17,14 @@ type Config struct {
 	Risk      RiskConfig      `yaml:"risk"`
 	Storage   StorageConfig   `yaml:"storage"`
 	WebSocket WebSocketConfig `yaml:"websocket"`
+	Backtest  BacktestConfig  `yaml:"backtest"`
+}
+
+// BacktestConfig configures the server-side backtest job runner.
+type BacktestConfig struct {
+	// DataDir confines data_path values submitted to /api/v1/backtests. Empty
+	// means the process working directory.
+	DataDir string `yaml:"data_dir"`
 }
 
 type ServerConfig struct {

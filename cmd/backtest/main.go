@@ -14,7 +14,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"sort"
 	"syscall"
 
 	"go.yaml.in/yaml/v2"
@@ -84,58 +83,41 @@ func run(configPath, outOverride string) error {
 	}
 	defer src.Close()
 
-	strat, err := buildStrategy(cfg.Strategy.Name)
+	strat, err := strategy.NewByName(cfg.Strategy.Name)
 	if err != nil {
 		return err
 	}
-
-	sim := backtest.NewSimulator(backtest.Config{
-		InitialCash: cfg.Backtest.InitialCash,
-		Fee: backtest.FeeModel{
-			MakerBps: cfg.Backtest.MakerFeeBps,
-			TakerBps: cfg.Backtest.TakerFeeBps,
-		},
-		SlippageBps: cfg.Backtest.SlippageBps,
-		Fill: backtest.FillModel{
-			ParticipationBps: cfg.Backtest.ParticipationBps,
-			QueuePositionBps: cfg.Backtest.QueuePositionBps,
-		},
-		MaxLevels: cfg.Backtest.MaxLevels,
-		Seed:      cfg.Backtest.Seed,
-	})
-
-	runner := strategy.NewRunner(strat, sim, strategy.RunnerConfig{
-		MaxOrderRate:  cfg.Backtest.MaxOrderRate,
-		MaxOpenOrders: cfg.Backtest.MaxOpenOrders,
-		MaxPanics:     cfg.Backtest.MaxPanics,
-	})
-	if err := runner.Init(cfg.Strategy.Params); err != nil {
-		return fmt.Errorf("init strategy %s: %w", cfg.Strategy.Name, err)
-	}
-	defer func() {
-		if err := runner.Stop(); err != nil {
-			log.Printf("strategy stop: %v", err)
-		}
-	}()
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	events, symbols, err := replay(ctx, src, sim, runner, cfg.Backtest.EventTimerMillis)
+	report, err := backtest.Run(ctx, src, strat, backtest.JobConfig{
+		Sim: backtest.Config{
+			InitialCash: cfg.Backtest.InitialCash,
+			Fee: backtest.FeeModel{
+				MakerBps: cfg.Backtest.MakerFeeBps,
+				TakerBps: cfg.Backtest.TakerFeeBps,
+			},
+			SlippageBps: cfg.Backtest.SlippageBps,
+			Fill: backtest.FillModel{
+				ParticipationBps: cfg.Backtest.ParticipationBps,
+				QueuePositionBps: cfg.Backtest.QueuePositionBps,
+			},
+			MaxLevels: cfg.Backtest.MaxLevels,
+			Seed:      cfg.Backtest.Seed,
+		},
+		Runner: strategy.RunnerConfig{
+			MaxOrderRate:  cfg.Backtest.MaxOrderRate,
+			MaxOpenOrders: cfg.Backtest.MaxOpenOrders,
+			MaxPanics:     cfg.Backtest.MaxPanics,
+		},
+		Params:      cfg.Strategy.Params,
+		TimerMillis: cfg.Backtest.EventTimerMillis,
+		BarMillis:   cfg.Backtest.BarSeconds * 1000,
+	})
 	if err != nil {
 		return err
 	}
-
-	barMillis := cfg.Backtest.BarSeconds * 1000
-	report := backtest.BuildReport(backtest.ReportInput{
-		Strategy:  strat.Name(),
-		Symbols:   symbols,
-		Events:    events,
-		BarMillis: barMillis,
-		Portfolio: sim.Portfolio(),
-		Stats:     sim.Stats(),
-		Equity:    sim.Equity(),
-	})
 
 	jsonPath := cfg.Report.Path
 	if outOverride != "" {
@@ -158,85 +140,6 @@ func run(configPath, outOverride string) error {
 		report.Strategy, report.Events, report.FinalEquity, report.RealizedPnL, report.Fees,
 		report.OrdersSubmitted, report.Fills)
 	return nil
-}
-
-// replay drives the simulator and the strategy from one monotonic event stream.
-// Market state is applied before the strategy callback so a strategy always
-// observes the consequence of the event it is reacting to.
-func replay(ctx context.Context, src backtest.Source, sim *backtest.Simulator, runner *strategy.Runner, timerMillis int64) (int, []string, error) {
-	if timerMillis <= 0 {
-		timerMillis = 60_000
-	}
-
-	symbols := make(map[string]struct{})
-	var events int
-	var lastTimer int64
-
-	var ev backtest.Event
-	for {
-		ok, err := src.Next(ctx, &ev)
-		if err != nil {
-			return events, sortedSymbols(symbols), err
-		}
-		if !ok {
-			break
-		}
-		events++
-		symbols[ev.Symbol] = struct{}{}
-
-		switch ev.Kind {
-		case backtest.KindBook:
-			if ev.Book == nil {
-				continue
-			}
-			sim.ApplyBook(ev.Symbol, ev.Book.Bids, ev.Book.Asks, ev.TS)
-			if view, ok := sim.Book(ev.Symbol); ok {
-				if err := runner.OnBook(view); err != nil {
-					log.Printf("strategy on_book: %v", err)
-				}
-			}
-
-		case backtest.KindTrade:
-			if ev.Trade == nil {
-				continue
-			}
-			view := strategy.TradeView{
-				Symbol: ev.Symbol,
-				Price:  ev.Trade.Price,
-				Qty:    ev.Trade.Qty,
-				TS:     ev.TS,
-			}
-			sim.ApplyTrade(view)
-			if err := runner.OnTrade(view); err != nil {
-				log.Printf("strategy on_trade: %v", err)
-			}
-		}
-
-		if ev.TS-lastTimer >= timerMillis {
-			lastTimer = ev.TS
-			if err := runner.OnTimer(ev.TS); err != nil {
-				log.Printf("strategy on_timer: %v", err)
-			}
-		}
-	}
-
-	if err := runner.OnTimer(sim.Now()); err != nil {
-		log.Printf("strategy final timer: %v", err)
-	}
-	return events, sortedSymbols(symbols), nil
-}
-
-func buildStrategy(name string) (strategy.Strategy, error) {
-	switch name {
-	case "", "noop":
-		return strategy.NewNoop(), nil
-	case "market_maker":
-		return strategy.NewMarketMaker(), nil
-	case "stat_arb":
-		return strategy.NewStatArb(), nil
-	default:
-		return nil, fmt.Errorf("unknown strategy %q (want noop, market_maker or stat_arb)", name)
-	}
 }
 
 func loadConfig(path string) (fileConfig, error) {
@@ -286,13 +189,4 @@ func writeMarkdown(path string, report backtest.Report) error {
 	}
 	defer f.Close()
 	return report.WriteMarkdown(f)
-}
-
-func sortedSymbols(set map[string]struct{}) []string {
-	out := make([]string, 0, len(set))
-	for s := range set {
-		out = append(out, s)
-	}
-	sort.Strings(out)
-	return out
 }

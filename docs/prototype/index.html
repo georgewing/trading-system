@@ -548,7 +548,7 @@
           <tr><td>实时行情网关</td><td><span class="badge ok">已实现</span></td><td>Binance WS → 标准化 → /ws（tick / depth / depth.delta / trade / kline）</td><td>多市场扩展</td></tr>
           <tr><td>Web 交易终端</td><td><span class="badge warn">部分</span></td><td>K 线 / 分时 / 盘口 / 逐笔 / 订单 / 账户 / 持仓 / 风控 / 策略监控</td><td>Canvas 渲染、登录</td></tr>
           <tr><td>金融数据中台</td><td><span class="badge warn">部分</span></td><td>ClickHouse：market_trades / depth_snapshots / mkt_kline_{1s,1m,5m,1h}</td><td>回测任务落库、增量盘口</td></tr>
-          <tr><td>策略回测框架</td><td><span class="badge warn">部分</span></td><td>cmd/backtest + market_maker / stat_arb + 绩效报告</td><td>Web 触发与任务管理</td></tr>
+          <tr><td>策略回测框架</td><td><span class="badge warn">部分</span></td><td>cmd/backtest + market_maker / stat_arb + 绩效报告 + 服务端任务 API</td><td>Web UI 结果浏览与参数对比</td></tr>
           <tr><td>事前 / 事中风控</td><td><span class="badge warn">部分</span></td><td>见风控矩阵（杠杆/价带/持仓/频率/撤单率/回撤/熔断已实现）</td><td>成交异常、降频、人工确认</td></tr>
         </tbody>
       </table>
@@ -610,7 +610,7 @@
           <tr><td>K 线 1s / 1m / 5m / 1h</td><td><span class="badge ok">已实现</span></td><td>mkt_kline_{1s,1m,5m,1h} 视图</td></tr>
           <tr><td>订单 / 成交 / 执行回报 / 撤单</td><td><span class="badge warn">部分</span></td><td>PG 有 orders / trades / execution_reports / exec_events；无撤单表</td></tr>
           <tr><td>策略信号 / 风控事件 / 账户 / 持仓快照</td><td><span class="badge warn">部分</span></td><td>risk_events / positions 已落；无策略信号</td></tr>
-          <tr><td>回测任务 / 参数 / 结果</td><td><span class="badge todo">未启动</span></td><td>报告仅落本地文件</td></tr>
+          <tr><td>回测任务 / 参数 / 结果</td><td><span class="badge warn">部分</span></td><td>Postgres backtests 表；POST/GET /api/v1/backtests</td><td>Web UI 展示</td></tr>
           <tr><td>秒级聚合 / 统一数据服务</td><td><span class="badge ok">已实现</span></td><td>1s / 1m / 5m / 1h 聚合视图</td></tr>
         </tbody>
       </table>
@@ -742,7 +742,7 @@
       <div class="card"><h3>1. 登录与账户切换</h3><p class="muted">当前账户写死在下单面板；需要用户、权限与账户切换。</p></div>
       <div class="card"><h3>2. 策略实例管理</h3><p class="muted">启动/停止、参数编辑、实例版本；当前只能改配置重启。</p></div>
       <div class="card"><h3>3. 风控处置入口 <span class="badge ok">已补齐</span></h3><p class="muted">POST /api/v1/risk/strategy：reset / cancel_only；终端策略行带 Reset 按钮。</p></div>
-      <div class="card"><h3>4. 回测产品化</h3><p class="muted">Web 提交任务、查看报告、参数对比；当前仅 CLI。</p></div>
+      <div class="card"><h3>4. 回测产品化 <span class="badge ok">部分补齐</span></h3><p class="muted">POST/GET /api/v1/backtests 已落库并异步执行；Web UI 浏览与参数对比待补。</p></div>
       <div class="card"><h3>5. 多标的切换</h3><p class="muted">行情与撮合仍是单标的；stat_arb 无法实盘。</p></div>
       <div class="card"><h3>6. 历史盘口</h3><p class="muted">ClickHouse 回放只有逐笔，做市策略缺少真实盘口历史。</p></div>
       <div class="card"><h3>7. 成交记录查询 <span class="badge ok">已补齐</span></h3><p class="muted">GET /api/v1/trades，读 Postgres trades；需启用 PG。</p></div>
@@ -765,7 +765,7 @@
           <tr><td>持仓 / 账户</td><td>GET /api/v1/positions，GET /api/v1/account</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>风控面板</td><td>WS risk 主题，GET /api/v1/risk/events</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>策略状态 / 监控</td><td>strategy.status 主题；GET /api/v1/strategies</td><td><span class="badge ok">已实现</span></td></tr>
-          <tr><td>回测</td><td>cmd/backtest + configs/backtest.example.yaml</td><td><span class="badge warn">CLI</span></td></tr>
+          <tr><td>回测</td><td>cmd/backtest；POST/GET /api/v1/backtests</td><td><span class="badge warn">CLI + API</span></td></tr>
           <tr><td>系统健康</td><td>GET /metrics</td><td><span class="badge ok">已实现</span></td></tr>
           <tr><td>成交记录</td><td>GET /api/v1/trades</td><td><span class="badge todo">待补</span></td></tr>
           <tr><td>WS 消息契约</td><td>/ws：depth / trade / kline / order / risk</td><td><span class="badge warn">部分</span></td></tr>

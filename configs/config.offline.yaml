@@ -108,5 +108,10 @@ storage:
   postgres_enabled: false
   postgres_dsn: ""
 
+# Server-side backtest jobs (POST /api/v1/backtests) need Postgres. data_dir
+# confines the data_path values a caller may submit.
+backtest:
+  data_dir: "./internal/backtest/testdata"
+
 websocket:
   buffer_size: 1024

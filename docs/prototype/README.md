@@ -102,7 +102,7 @@ SNOWFLAKE_WORKER_ID=1 go run ./cmd/hft-server -config ./configs/config.offline.y
 1. 登录、权限与账户切换。
 2. 策略实例管理（启动/停止、参数编辑、版本）。
 3. 风控处置：已补齐（`POST /api/v1/risk/strategy`，reset / cancel_only）。
-4. Web 端回测任务与报告浏览。
+4. 回测产品化：`POST/GET /api/v1/backtests` 已落库并异步执行（需 Postgres）；Web UI 浏览与参数对比待补。
 5. 多标的切换；`stat_arb` 目前只能回测。
 6. 历史盘口数据；ClickHouse 回放目前只有逐笔。
 7. 成交记录查询 API（`GET /api/v1/trades`）—— 已补齐，需启用 Postgres。
